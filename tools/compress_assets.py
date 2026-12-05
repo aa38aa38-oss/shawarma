@@ -20,3 +20,13 @@ for folder, q in QUALITY.items():
             open(path, "w", encoding="utf-8", newline="").write(new)
             changed += 1
 print("改成有損壓縮：%d 張" % changed)
+
+# 音效用 QOA 壓縮
+snd = 0
+for path in glob.glob(os.path.join(ASSETS, "sfx_*.wav.import")):
+    s = open(path, encoding="utf-8", newline="").read()
+    new = re.sub(r"compress/mode=\d", "compress/mode=2", s)
+    if new != s:
+        open(path, "w", encoding="utf-8", newline="").write(new)
+        snd += 1
+print("音效改壓縮：%d 個" % snd)

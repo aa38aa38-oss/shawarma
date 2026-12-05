@@ -10,6 +10,8 @@ const ShawarmaScript := preload("res://scripts/shawarma.gd")
 const MobsScript := preload("res://scripts/mobs.gd")
 const EarthScript := preload("res://scripts/earth.gd")
 const UltScript := preload("res://scripts/ultimate.gd")
+const ExtraScript := preload("res://scripts/extra.gd")
+const SKIP_RECT := Rect2(776, 8, 176, 54)    # 手機看故事時的「跳過」鈕
 const GOLD_NEED := 3
 
 const W := 960.0
@@ -211,6 +213,10 @@ var ult                        # 大招：多重影分身
 var p_gold := 0                # 吃到幾個金色沙威瑪
 var music := {}
 var rotate_t := 0.0
+var extra                      # 背景下載的第二包素材
+var extra_wait := 0.0
+var touch_root: Node2D         # 虛擬搖桿 (只在打鬥時出現)
+var skip_req := false
 var rotate_wait := false       # 手機還是直的，先暫停
 var earth = null               # 最終戰的地球 (其他段落是 null)
 var cam_y := 0.0               # 鏡頭高度 (往上跳會跟上去)
@@ -281,7 +287,7 @@ func _ready() -> void:
 	_setup_touch()
 
 	bgm = AudioStreamPlayer.new()
-	music = {"main": load("res://assets/bgm.wav"), "earth": load("res://assets/music_boss.ogg"), "ending": load("res://assets/music_epic.ogg")}
+	music = {"main": load("res://assets/bgm.ogg")}
 	bgm.stream = music["main"]
 	bgm.volume_db = -9.0
 	add_child(bgm)
@@ -295,11 +301,12 @@ func _ready() -> void:
 	mobs = MobsScript.new(self)
 	ult = UltScript.new(self)
 	# 開場就把圖全部載好，遊戲中途才不會頓一下
-	for n in ["bg/entrance", "bg/plaza", "bg/space", "props/stall_a", "props/stall_b", "props/truck_a", "props/truck_b",
-			"props/heater", "mob/flyer", "mob/item_food", "mob/item_big", "mob/earthcore"]:
+	for n in ["bg/entrance", "props/stall_a", "props/stall_b", "props/truck_a", "props/truck_b",
+			"props/heater", "mob/flyer", "mob/item_food", "mob/item_big"]:
 		tex_opt(n)
-	for lm in EarthScript.LANDMARKS:      # 地標也先載好，地球段才不會頓
-		tex_opt("landmarks/" + String(lm[0]))
+	extra = ExtraScript.new()      # 後面段落的圖和音樂在背景載入
+	add_child(extra)
+	extra.setup(self)
 	news_x = W
 	news_i = randi() % NEWS.size()
 	autoplay = "--autoplay" in OS.get_cmdline_user_args()
@@ -319,9 +326,7 @@ func _load_art() -> void:
 	core_tex = load("res://assets/shawarma/core.png")
 	for page in STORY:
 		story_imgs.append(tex_opt(String(page["img"])))
-	for i in ENDING.size():
-		var path := "res://assets/ending/ending_%d.png" % (i + 1)
-		ending_imgs.append(load(path) if ResourceLoader.exists(path) else null)
+	ending_imgs.resize(ENDING.size())      # 由 extra.gd 載入
 	var f := FileAccess.open("res://assets/art.json", FileAccess.READ)
 	var data: Dictionary = JSON.parse_string(f.get_as_text())
 	var hero: Dictionary = data["hero"]
@@ -385,13 +390,15 @@ func _setup_touch() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 10
 	add_child(layer)
+	touch_root = Node2D.new()
+	layer.add_child(touch_root)
 	if DisplayServer.is_touchscreen_available():
 		var mid := Sprite2D.new()
 		mid.texture = load("res://assets/dpad_center.png")
 		mid.centered = false
 		mid.position = DPAD
 		mid.scale = Vector2.ONE * (DPAD_CELL / 128.0)
-		layer.add_child(mid)
+		touch_root.add_child(mid)
 	var defs := [
 		["left", "move_left", Vector2(DPAD.x - DPAD_CELL, DPAD.y)],
 		["right", "move_right", Vector2(DPAD.x + DPAD_CELL, DPAD.y)],
@@ -409,14 +416,15 @@ func _setup_touch() -> void:
 		b.scale = Vector2.ONE * (DPAD_CELL / 128.0 if String(d[1]) in ["move_left", "move_right", "up", "down"] else 0.8)
 		b.passby_press = true
 		b.visibility_mode = TouchScreenButton.VISIBILITY_TOUCHSCREEN_ONLY
-		layer.add_child(b)
+		touch_root.add_child(b)
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventScreenTouch and event.pressed:
-		tap = true
-	elif event is InputEventMouseButton and event.pressed:
-		tap = true
+	if (event is InputEventScreenTouch or event is InputEventMouseButton) and event.pressed:
+		if state == "story" and SKIP_RECT.has_point(event.position):
+			skip_req = true
+		else:
+			tap = true
 
 
 # ==================================================================
@@ -534,7 +542,15 @@ func _banner(a: String, b: String = "", d: float = 2.0) -> void:
 
 
 ## 換背景音樂；同一首正在播就不重來
+func load_extra_audio() -> void:
+	for pair in [["earth", "res://assets/music_boss.ogg"], ["ending", "res://assets/music_epic.ogg"]]:
+		if ResourceLoader.exists(pair[1]):
+			music[pair[0]] = load(pair[1])
+
+
 func _music(n: String) -> void:
+	if not music.has(n):
+		n = "main"
 	if bgm.playing and bgm.stream == music[n]:
 		return
 	bgm.stop()
@@ -607,7 +623,10 @@ func _process(delta: float) -> void:
 			"clear":
 				_update_player(dt)
 				mobs.update(dt, 0.0, false)
-				if state_t > 2.4:
+				if state_t > 2.4 and not extra.ready_ok and extra_wait < 25.0:
+					extra_wait += dt
+					_banner("下一段加熱中……", "網路比較慢，請稍等一下", 0.5)
+				elif state_t > 2.4:
 					state = "turn"
 					state_t = 0.0
 					turn_i = stage + 1
@@ -637,6 +656,7 @@ func _process(delta: float) -> void:
 	var jolt := Vector2(randf_range(-shake, shake), randf_range(-shake, shake)) if shake > 0.0 else Vector2.ZERO
 	world.scale = Vector2.ONE * (1.0 + zoom)
 	world.position = jolt - Vector2(0.0, cam_y) * (1.0 + zoom) - Vector2(CX, 340.0) * zoom
+	touch_root.visible = state == "play" or state == "clear" or state == "turn" or state == "gameover"
 	_update_player_sprite(dt)
 	# 標題與開場故事整個蓋住戰場，底下就不用畫了
 	world.visible = state != "title" and state != "story" and state != "turn" and state != "ending"
@@ -662,6 +682,8 @@ func _pages() -> Array:
 
 
 func _story_page(i: int) -> void:
+	if i == 0:
+		skip_req = false
 	story_i = i
 	story_chars = 0.0
 	story_hold = 0.0
@@ -681,7 +703,8 @@ func _story_page(i: int) -> void:
 
 
 func _update_story(dt: float, confirm: bool) -> void:
-	if Input.is_action_just_pressed("dash"):
+	if skip_req or Input.is_action_just_pressed("dash"):
+		skip_req = false
 		_story_done()
 		return
 	if story_i >= _pages().size():
@@ -2797,7 +2820,13 @@ func _draw_story(ci: CanvasItem) -> void:
 			_draw_card_page(ci, page, img, jolt, fade)
 		else:
 			_draw_film_page(ci, page, img, jolt, fade)
-	_text(ci, "點擊 / X 下一幕　　C 跳過", W - 120, 34, 14, Color(1, 1, 1, 0.65), 3)
+	if DisplayServer.is_touchscreen_available():
+		ci.draw_rect(SKIP_RECT.grow(-9.0), Color(0, 0, 0, 0.65))
+		ci.draw_rect(SKIP_RECT.grow(-9.0), Color(1, 0.85, 0.4, 0.9), false, 2.0)
+		_text(ci, "跳過 ▶▶", SKIP_RECT.get_center().x, SKIP_RECT.get_center().y + 7, 19, Color(1, 0.95, 0.75), 4)
+		_text(ci, "點畫面看下一幕", 480, 34, 14, Color(1, 1, 1, 0.55), 3)
+	else:
+		_text(ci, "點擊 / X 下一幕　　C 跳過", W - 120, 34, 14, Color(1, 1, 1, 0.65), 3)
 	if flash_screen > 0.0:
 		ci.draw_rect(Rect2(0, 0, W, H), Color(1, 0.95, 0.85, flash_screen * 3.5))
 

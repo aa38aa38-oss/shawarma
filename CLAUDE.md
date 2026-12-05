@@ -79,6 +79,13 @@ godot --headless --path game --fixed-fps 60 --disable-vsync --quit-after 90000 -
 - 網頁版 `draw_primitive` 貼大張背景圖會全黑，轉場用 `draw_polygon`。
 - 電腦自己玩合計約 76 秒 (不含劇情與轉場)。
 
+## 開機速度第二輪 (2026-12-05)
+
+- **匯出網頁版改用 `python tools/export_web.py`** (不要直接 `--export-release`)：產生 `index.pck` (約 3.7MB) 與 `extra.pck` (約 2MB，第二、三段與結局素材，`extra.gd` 在背景下載)，並寫入快取版本碼。新增「後面段落才用」的素材要同時加進 `export_presets.cfg` 兩個 preset。
+- 大檔用 Cache API 快取 (`tools/web_head.html`)，第二次開啟不重新下載。首次下載約 12MB，其中引擎 wasm 約 8MB；要再變小只能自行編譯精簡版引擎。
+- 虛擬搖桿只在打鬥時顯示；手機故事頁右上角有「跳過」鈕。
+- 使用者 2026-12-05 實機截圖顯示橫式畫面已完整。
+
 ## 大改版企劃（2026-12-05 使用者同意）
 
 - **動作一定要順暢**，不可再卡頓；每次改完量實戰幀率。

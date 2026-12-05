@@ -130,7 +130,7 @@ class Track:
             w.setframerate(SR)
             w.writeframes((y * 32767).astype(np.int16).tobytes())
         out = os.path.join(OUT, name + ".ogg")
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", tmp, "-c:a", "libvorbis", "-q:a", "3", out], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", tmp, "-c:a", "libvorbis", "-q:a", "1", out], check=True)
         os.remove(tmp)
         print(name, "%.1f 秒" % (self.n / SR), "%d KB" % (os.path.getsize(out) // 1024), "rms=%.3f" % np.sqrt(np.mean(y ** 2)))
 

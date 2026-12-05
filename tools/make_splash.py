@@ -30,8 +30,7 @@ def text(s, cy, size, fill, stroke, scol):
 
 text("末日沙威瑪", 150, 92, (255, 204, 64), 9, (100, 16, 0))
 text("DOOMSDAY  SHAWARMA", 218, 24, (255, 140, 90), 4, (0, 0, 0))
-text("沙威瑪加熱中……", 318, 28, (255, 255, 255), 5, (0, 0, 0))
-text("手機請橫著拿", 358, 20, (210, 230, 255), 4, (0, 0, 0))
+text("沙威瑪加熱中……", 278, 28, (255, 255, 255), 5, (0, 0, 0))
 out = os.path.join(ROOT, "game", "assets", "splash.png")
-im.quantize(160, method=Image.MEDIANCUT, dither=Image.FLOYDSTEINBERG).save(out, optimize=True)
+im.quantize(128, method=Image.MEDIANCUT, dither=Image.FLOYDSTEINBERG).save(out, optimize=True)
 print(out, os.path.getsize(out) // 1024, "KB")
