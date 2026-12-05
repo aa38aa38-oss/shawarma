@@ -18,7 +18,8 @@
 - `game/scripts/main.gd`：流程、主角、繪圖、特效、HUD、開場故事、自動遊玩 bot。
 - `game/scripts/shawarma.gd`：一根沙威瑪（24 直條 × 4～6 列肉格子、生長、被砍、投影 `pp()`）。
 - 偽 3D：每一直條角度 a → 螢幕 x = cx + r·sin(a)，明暗 cos(a)。肉貼圖是「攤平的圓柱表面」，每直條貼對應的 u 範圍。
-- **注意：** Godot 4.3 的 `draw_primitive` 連續呼叫會沿用第一張貼圖，貼圖四邊形一律用 `RenderingServer.canvas_item_add_triangle_array`（見 `_quad_tex`）。
+- **注意：** Godot 4.3 的 `draw_primitive` 連續呼叫會沿用第一張貼圖，貼圖一律走批次：`_b_tex`／`_b_slab`／`_b_ellipse` 收集頂點，`_b_flush` 一次送出（貼圖拼在 `_build_atlas` 的大圖裡）。
+- **效能：** 不要一塊一次 `canvas_item_add_triangle_array`、`draw_circle`、`draw_colored_polygon`（網頁會嚴重掉幀）；圓點用 `_ellipse`／`_dot`。文字要彈跳用 `_text` 的 `sc` 參數縮放，不要每幀換字級。
 - 中文字型是文泉驛正黑的子集 (`game/assets/font.ttf`)；**改了畫面上的中文字要跑 `python3 tools/make_font.py`**（它掃描 `game/scripts/*.gd` 裡用到的字）。在 Windows 上沒有文泉驛字型時，改用任何 OFL/GPL 授權的中文字型（例如 Noto Sans TC）並修改 make_font.py 的路徑。
 
 ## 美術流程
@@ -27,7 +28,9 @@
   - 主角：`art_src/hero/<動作>.png`，洋紅 #FF00FF 背景會自動去背；一張圖可橫排多格，會自動切開、找腳底對齊。
   - 動作：idle, run, jump, fall, slash1, slash2, slash3, upslash, dash, hurt, die, win（缺的會自動替代）。
   - 沙威瑪：`art_src/shawarma/meat_surface.png`、`meat_raw.png`、`core.png`（攤平、左右無縫）。
-  - 開場故事：`art_src/story/story_1.png`～`story_4.png`（16:9）。
+  - 開場故事：`art_src/story/story_1`～`story_6`（16:9，png/jpg）。
+  - 招式特效：`art_src/fx/fire|ice|thunder|wind`（純黑底，遊戲裡加亮疊上去）。
+  - 黏在一起的 sprite sheet 用 `art_src/hero/config.json` 指定 `"frames"` 格數。
 - **完整的 Gemini 提示詞在 `ART_GUIDE.md`**；`tools/gemini_art.py` 裡也有故事圖與肉貼圖的英文提示詞可直接複製。
 - 使用者要用 **Chrome 裡的 Gemini 網頁 (gemini.google.com) 生圖**（透過 Claude in Chrome），生好下載後放進 `art_src/` 對應檔名。
 - 使用者提供過兩張真實沙威瑪照片當參考（直立、一片片薄雞肉疊起來、頂端插檸檬、旁邊有加熱器）；照片沒有放進 repo（有別人的浮水印），需要時請使用者再提供。
@@ -36,6 +39,7 @@
 
 ```
 python3 tools/import_art.py
+python3 tools/make_sfx.py     # 打擊音效、警報、地鳴 (改了才需要跑)
 python3 tools/make_font.py
 godot --headless --path game --import
 godot --headless --path game --export-release "Web" ../docs/index.html
@@ -45,9 +49,37 @@ godot --headless --path game --fixed-fps 60 --disable-vsync --quit-after 90000 -
 - 網址加 `?autoplay` 是展示模式。
 - 本機測試網頁版：在 `docs/` 開 `python -m http.server 8765`，瀏覽器開 http://localhost:8765。
 
-## 目前平衡（bot 實測）
+## 目前平衡與幀率（2026-12-05 大改版後實測）
 
-一般沙威瑪 6～10 秒、BOSS 13～17 秒；三關約 55 / 78 / 94 秒。
+- 電腦自己玩：前四段約 17 / 19 / 24 / 22 秒，地球段約 55 秒，合計 140 秒（不含劇情與轉場）。真人會比較久，尚未實測。原本目標約 8 分鐘，使用者要求各段沙威瑪數量減半後不再追這個時間。
+- 這台電腦：原生版平均 140～260 FPS（只有載入第一幀約 90ms）；網頁版在內建瀏覽器小視窗穩定 60 FPS。手機未實測。
+
+## 新增的檔案與素材
+
+- `game/scripts/mobs.gd` 飛行小沙威瑪與道具；`game/scripts/earth.gd` 地球決戰與世界地標 `LANDMARKS`。
+- 段落設定在 `main.gd` 的 `SEGMENTS`，結局文字在 `ENDING`。
+- `art_src/` 的 bg、props、mob、ending、landmarks 都由 `tools/import_art.py` 轉進 `game/assets/`。
+- Gemini 洋紅背景圖有時會在上方多出半透明重影，提示詞加上「no reflections, no ghost copies, cel-shaded, crisp outlines」可避免。
+
+## 大改版企劃（2026-12-05 使用者同意）
+
+- **動作一定要順暢**，不可再卡頓；每次改完量實戰幀率。
+- 只有一關：開場故事 → 夜市入口 → 餐車大街（小型飛行沙威瑪）→ 夜市屋頂（高空）→ 攤王 → 地球沙威瑪（地表→地函→地心沙威核）→ 結局。段落之間用「方塊翻轉」大轉向轉場、換前進方向；死掉從該段開頭重來。
+- 連續跳不限次數，鏡頭跟著往上。
+- 沙威瑪道具：吃到補血；吃到超大型沙威瑪道具命 +1（上限 5）。
+- 各段沙威瑪數量減半（使用者 2026-12-05 要求）：4 / 4 / 3 / 3（含 BOSS）。
+- 地球段地表有一圈世界地標，轉一圈像環遊世界，上方顯示目前地名。
+- 沙威瑪有大小；小型 1～3 刀、飛撲前有警示。
+- 畫風：角色像素風；背景與沙威瑪「細緻手繪、有食慾」，台灣夜市攤販／餐車，不要機械感。圖中中文招牌由遊戲字型畫。
+- 結局「餅皮新世界」：地球炸裂 → 奇異果抱斷掉的光劍漂流 → 超大餅皮捲起碎片 → 地球重生 → 回夜市老闆問要不要來一份 → 月亮開始自轉。約 6 格。
+
+## 招式（`main.gd` 的 `MOVES`）
+
+X 三連斬、↑+X 炎龍昇天、空中 X 旋月輪、空中 ↓+X 冰牙落、衝刺 X 疾風突、地面 ↓+X 雷震爆（冷卻 3 秒）。
+
+## 本機環境（Windows）
+
+Godot 4.3：`C:/Users/aa37a/tools/godot-4.3/Godot_v4.3-stable_win64_console.exe`；指令用 `python`，不是 `python3`。
 
 ## Git
 
@@ -55,6 +87,9 @@ godot --headless --path game --fixed-fps 60 --disable-vsync --quit-after 90000 -
 - commit 訊息用中文。
 
 ## 使用者回饋紀錄（已處理）
+
+- 肉不要噁心：要荒謬可愛（金黃卡通烤肉片、長肉是奶油色），不要紅色生肉、焦黑洞、黏液。
+- 主角臉要照原圖（小而銳利的眼神），不要大眼萌系，眼睛也不能糊成黑塊。
 
 1. 沙威瑪太高砍不到 → 變矮、空中斬範圍往上延伸。
 2. 光劍特效要帥 → 新月形三層刀光 + 殘影 + 命中閃光。

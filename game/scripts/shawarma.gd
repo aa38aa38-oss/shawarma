@@ -14,15 +14,20 @@ const COLS_PER_FACE := 4
 const ELL := 0.13
 
 const KINDS := {
-	"chicken": {"name": "雞肉沙威瑪", "rows": 4, "r_core": 62.0, "r_max": 110.0, "growth": 3.0, "spin": 0.42,
-		"seed": 2.4, "grease": 4.5, "core_hp": 4, "core_time": 5.0, "init": [28.0, 52.0], "tint": Color(1.0, 0.95, 0.78)},
-	"beef": {"name": "牛肉沙威瑪", "rows": 5, "r_core": 66.0, "r_max": 120.0, "growth": 3.6, "spin": 0.36,
-		"seed": 2.2, "grease": 3.8, "core_hp": 6, "core_time": 5.5, "init": [36.0, 60.0], "tint": Color(0.86, 0.72, 0.68)},
-	"spicy": {"name": "辣味沙威瑪", "rows": 4, "r_core": 62.0, "r_max": 114.0, "growth": 3.8, "spin": 0.5,
-		"seed": 2.0, "grease": 1.7, "core_hp": 5, "core_time": 5.0, "init": [30.0, 56.0], "tint": Color(1.0, 0.6, 0.48)},
-	"boss": {"name": "巨無霸沙威瑪", "rows": 6, "r_core": 86.0, "r_max": 152.0, "growth": 4.2, "spin": 0.3,
-		"seed": 2.0, "grease": 2.2, "core_hp": 20, "core_time": 9.0, "init": [60.0, 88.0], "tint": Color(1.0, 0.88, 0.82)},
+	"chicken": {"name": "雞肉沙威瑪", "rows": 4, "r_core": 62.0, "r_max": 110.0, "growth": 3.0, "spin": 0.82,
+		"seed": 2.4, "grease": 4.5, "core_hp": 3, "core_time": 5.0, "init": [28.0, 52.0], "tint": Color(1.0, 0.98, 0.9)},
+	"beef": {"name": "牛肉沙威瑪", "rows": 5, "r_core": 66.0, "r_max": 120.0, "growth": 3.6, "spin": 0.72,
+		"seed": 2.2, "grease": 3.8, "core_hp": 4, "core_time": 5.5, "init": [36.0, 60.0], "tint": Color(0.94, 0.68, 0.5)},
+	"spicy": {"name": "辣味沙威瑪", "rows": 4, "r_core": 62.0, "r_max": 114.0, "growth": 3.8, "spin": 0.98,
+		"seed": 2.0, "grease": 1.7, "core_hp": 3, "core_time": 5.0, "init": [30.0, 56.0], "tint": Color(1.0, 0.58, 0.4)},
+	"boss": {"name": "巨無霸沙威瑪", "rows": 6, "r_core": 86.0, "r_max": 152.0, "growth": 4.2, "spin": 0.56,
+		"seed": 2.0, "grease": 2.2, "core_hp": 13, "core_time": 9.0, "init": [60.0, 88.0], "tint": Color(1.0, 0.9, 0.74)},
+	"tower": {"name": "通天沙威瑪", "rows": 10, "r_core": 60.0, "r_max": 100.0, "growth": 1.8, "spin": 0.74,
+		"seed": 2.6, "grease": 3.0, "core_hp": 5, "core_time": 6.5, "init": [22.0, 36.0], "tint": Color(1.0, 0.9, 0.74)},
 }
+
+## 大小根："s" 小、"l" 大、"" 一般  →  [列數增減, 半徑倍率, 核血量倍率]
+const SIZES := {"": [0, 1.0, 1.0], "s": [-1, 0.74, 0.7], "l": [1, 1.18, 1.5]}
 
 var kind := ""
 var title := ""
@@ -57,21 +62,34 @@ var core_flash := 0.0
 var life_t := 0.0
 var drips: Array = []               # 往下流的肉汁 {c, y, v, len}
 var drip_t := 0.0
-var events: Array = []              # 給 main 做特效用 ["sprout"/"swell"/"drip", c, r]
+var events: Array = []              # 給 main 做特效用 ["sprout"/"swell"/"drip"/"spill", c, r]
+var base_core := 62.0
+var base_max := 110.0
+var girth := 1.0                    # 活越久越胖 (荒謬地一直長大)
+var girth_bonus := 0.0              # 肉長回來一次就再大一號
+var kx := 0.0                       # 被砍時上半身晃動
+var kv := 0.0
+var squash := 0.0                   # 被砍時橫向果凍抖動
+var spill_t := 2.0
 
 
-func setup(k: String, diff: float) -> void:
+func setup(k: String, diff: float, size := "") -> void:
 	kind = k
 	var info: Dictionary = KINDS[k]
 	title = String(info["name"])
-	nrow = int(info["rows"])
-	r_core = float(info["r_core"])
-	r_max = float(info["r_max"])
+	if size == "s":
+		title = "迷你" + title
+	elif size == "l":
+		title = "加大" + title
+	var sz: Array = SIZES[size]
+	nrow = int(info["rows"]) + int(sz[0])
+	r_core = float(info["r_core"]) * float(sz[1])
+	r_max = float(info["r_max"]) * float(sz[1])
 	growth = float(info["growth"]) * diff
 	spin_speed = float(info["spin"]) * (0.75 + 0.25 * diff)
 	seed_delay = float(info["seed"]) / diff
 	grease = float(info["grease"]) / diff
-	core_hp_max = int(info["core_hp"])
+	core_hp_max = maxi(2, int(round(int(info["core_hp"]) * float(sz[2]))))
 	core_time_max = float(info["core_time"])
 	tint = info["tint"]
 	is_boss = k == "boss"
@@ -96,6 +114,8 @@ func setup(k: String, diff: float) -> void:
 	spin = randf() * TAU
 	core_phase = false
 	core_hp = core_hp_max
+	base_core = r_core
+	base_max = r_max
 
 
 # ---------------- 幾何 ----------------
@@ -126,7 +146,28 @@ func col_angle(c: int, phi: float) -> float:
 
 ## 圓柱表面上的點 → 螢幕座標（偽 3D 的關鍵）
 func pp(rad: float, a: float, y: float) -> Vector2:
-	return Vector2(cx + rad * sin(a), y + ELL * rad * cos(a))
+	var lean := kx * clampf((bot - y) / (bot - top), 0.0, 1.2)
+	return Vector2(cx + lean + rad * sin(a) * (1.0 + squash), y + ELL * rad * cos(a))
+
+
+func punch(dir: float, power: float) -> void:
+	kv += dir * power
+	squash = maxf(squash, power / 3200.0)
+
+
+func max_girth() -> float:
+	return 1.16 if is_boss else 1.3
+
+
+func _update_body(dt: float) -> void:
+	kv += (-kx * 320.0 - kv * 11.0) * dt
+	kx += kv * dt
+	squash = move_toward(squash, 0.0, dt * 0.5)
+	if not core_phase:
+		var want := minf(max_girth(), 1.0 + maxf(0.0, life_t - 4.0) * 0.02 + girth_bonus)
+		girth = move_toward(girth, want, dt * 0.12)
+	r_core = base_core * girth
+	r_max = base_max * girth
 
 
 func cell_radius(i: int) -> float:
@@ -156,8 +197,10 @@ func face_meat(f: int) -> float:
 # ---------------- 更新 ----------------
 func update(dt: float) -> void:
 	life_t += dt
-	spin += spin_speed * dt * (0.4 if core_phase else 1.0)
+	spin += spin_speed * dt * (0.5 if core_phase else 1.0)
 	core_flash -= dt
+	_update_body(dt)
+	spill_t -= dt
 	for i in flash.size():
 		if flash[i] > 0.0:
 			flash[i] -= dt
@@ -181,6 +224,10 @@ func update(dt: float) -> void:
 					events.append(["swell", c, r])
 				meat[i] = nm
 				fresh[i] = maxf(0.0, fresh[i] - dt * 0.2)
+				if nm >= MEAT_MAX and spill_t <= 0.0:
+					# 滿出來了：肉自己掉下來
+					spill_t = randf_range(0.25, 0.7)
+					events.append(["spill", c, r])
 			else:
 				var nb := maxf(maxf(meat[cl + r], meat[cr + r]), maxf(meat[c * nrow + maxi(r - 1, 0)], meat[c * nrow + mini(r + 1, nrow - 1)]))
 				if nb > 55.0:

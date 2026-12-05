@@ -4,11 +4,26 @@
    "frames": [
     {
      "file": "hero/dash_0.png",
-     "ax": 0.499,
+     "ax": 0.498,
      "ay": 1.0
     }
    ],
    "fps": 16
+  },
+  "dashslash": {
+   "frames": [
+    {
+     "file": "hero/dashslash_0.png",
+     "ax": 0.236,
+     "ay": 1.0
+    },
+    {
+     "file": "hero/dashslash_1.png",
+     "ax": 0.279,
+     "ay": 1.0
+    }
+   ],
+   "fps": 10
   },
   "die": {
    "frames": [
@@ -19,6 +34,21 @@
     }
    ],
    "fps": 6
+  },
+  "icefall": {
+   "frames": [
+    {
+     "file": "hero/icefall_0.png",
+     "ax": 0.689,
+     "ay": 1.0
+    },
+    {
+     "file": "hero/icefall_1.png",
+     "ax": 0.847,
+     "ay": 1.0
+    }
+   ],
+   "fps": 10
   },
   "idle": {
    "frames": [
@@ -34,17 +64,97 @@
    "frames": [
     {
      "file": "hero/jump_0.png",
-     "ax": 0.321,
+     "ax": 0.324,
      "ay": 1.0
     }
    ],
    "fps": 10
   },
+  "quake": {
+   "frames": [
+    {
+     "file": "hero/quake_0.png",
+     "ax": 0.565,
+     "ay": 1.0
+    },
+    {
+     "file": "hero/quake_1.png",
+     "ax": 0.446,
+     "ay": 1.0
+    }
+   ],
+   "fps": 10
+  },
+  "run": {
+   "frames": [
+    {
+     "file": "hero/run_0.png",
+     "ax": 0.609,
+     "ay": 1.0
+    },
+    {
+     "file": "hero/run_1.png",
+     "ax": 0.537,
+     "ay": 1.0
+    },
+    {
+     "file": "hero/run_2.png",
+     "ax": 0.617,
+     "ay": 1.0
+    },
+    {
+     "file": "hero/run_3.png",
+     "ax": 0.697,
+     "ay": 1.0
+    }
+   ],
+   "fps": 12
+  },
   "slash1": {
    "frames": [
     {
      "file": "hero/slash1_0.png",
-     "ax": 0.357,
+     "ax": 0.356,
+     "ay": 1.0
+    }
+   ],
+   "fps": 10
+  },
+  "spin": {
+   "frames": [
+    {
+     "file": "hero/spin_0.png",
+     "ax": 0.55,
+     "ay": 1.0
+    },
+    {
+     "file": "hero/spin_1.png",
+     "ax": 0.5,
+     "ay": 1.0
+    },
+    {
+     "file": "hero/spin_2.png",
+     "ax": 0.5,
+     "ay": 1.0
+    }
+   ],
+   "fps": 10
+  },
+  "upslash": {
+   "frames": [
+    {
+     "file": "hero/upslash_0.png",
+     "ax": 0.45,
+     "ay": 1.0
+    },
+    {
+     "file": "hero/upslash_1.png",
+     "ax": 0.313,
+     "ay": 1.0
+    },
+    {
+     "file": "hero/upslash_2.png",
+     "ax": 0.479,
      "ay": 1.0
     }
    ],

@@ -12,6 +12,13 @@
 沙威瑪 art_src/shawarma/
   meat_surface.png / meat_raw.png / core.png ：攤平的表面貼圖，左右要能無縫相接。
 
+背景與物件
+  art_src/bg/<名稱>.jpg      ：16:9 遠景 (entrance, trucks, roof, plaza, space)
+  art_src/props/<名稱>.png   ：洋紅背景單一物件 (stall_a, stall_b, truck_a, truck_b, heater)
+  art_src/mob/<名稱>.png     ：洋紅背景 (flyer 面向右, item_food, item_big, earthcore)
+  art_src/ending/ending_1~6  ：16:9 結局插圖
+  art_src/landmarks/<名稱>.png：洋紅背景的世界地標 (名稱見 game/scripts/earth.gd 的 LANDMARKS)
+
 輸出到 game/assets/hero/、game/assets/shawarma/，以及 game/assets/art.json
 """
 import os, re, json, glob
@@ -24,9 +31,10 @@ OUT = os.path.join(ROOT, "game", "assets")
 
 # 每個動作在畫面上的高度 (px)：以整張圖去背後的高度為準
 HERO_HEIGHT = {
-    "idle": 112, "run": 112, "jump": 128, "fall": 128,
-    "slash1": 108, "slash2": 108, "slash3": 122, "upslash": 150,
+    "idle": 112, "run": 94, "jump": 128, "fall": 128,
+    "slash1": 108, "slash2": 108, "slash3": 122, "upslash": 176,
     "dash": 150, "hurt": 112, "die": 110, "win": 120,
+    "spin": 146, "icefall": 196, "dashslash": 90, "quake": 188,
 }
 HERO_FPS = {"idle": 6, "run": 12, "jump": 10, "fall": 10, "dash": 16, "hurt": 10, "die": 6, "win": 6}
 # 可以用 art_src/hero/config.json 覆蓋，例如 {"slash3": {"height": 140}}
@@ -74,7 +82,39 @@ def split_frames(im):
     return [im.crop((x0, 0, x1, im.height)) for x0, x1 in frames] or [im]
 
 
+def split_n(im, n):
+    """指定格數時：在每個等分點附近找像素最少的直欄切開 (格子黏在一起時用)"""
+    cnt = (np.asarray(im)[..., 3] > 30).sum(axis=0).astype(np.float32)
+    xs = np.where(cnt > 0)[0]
+    x0, x1 = xs.min(), xs.max() + 1
+    w = (x1 - x0) / n
+    cuts = [x0]
+    for k in range(1, n):
+        c = x0 + k * w
+        lo, hi = int(c - w * 0.3), int(c + w * 0.3)
+        cuts.append(lo + int(np.argmin(cnt[lo:hi])))
+    cuts.append(x1)
+    return [im.crop((cuts[i], 0, cuts[i + 1], im.height)) for i in range(n)]
+
+
+def despeckle(im):
+    """拿掉離主體很遠的小雜點 (會害裁切框和腳底對齊點跑掉)"""
+    try:
+        from scipy import ndimage
+    except ImportError:
+        return im
+    a = np.array(im)
+    lab, n = ndimage.label(a[..., 3] > 30, structure=np.ones((3, 3)))
+    if n < 2:
+        return im
+    size = ndimage.sum(np.ones(lab.shape), lab, range(1, n + 1))
+    keep = np.isin(lab, np.where(size >= max(40, size.max() * 0.004))[0] + 1)
+    a[..., 3][(lab > 0) & ~keep] = 0
+    return Image.fromarray(a, "RGBA")
+
+
 def trim(im):
+    im = despeckle(im)
     a = im.split()[3].point(lambda v: 255 if v > 30 else 0)
     bb = a.getbbox()
     return im.crop(bb) if bb else im
@@ -107,17 +147,21 @@ def import_hero(meta):
         groups.setdefault(m.group(1), []).append(path)
     hero = {}
     for action, paths in groups.items():
+        c = cfg.get(action, {})
         frames = []
         for p in paths:
-            frames += split_frames(key_out(Image.open(p)))
+            im = key_out(Image.open(p))
+            frames += split_n(im, c["frames"]) if "frames" in c else split_frames(im)
         frames = [trim(f) for f in frames]
-        c = cfg.get(action, {})
         target = c.get("height", HERO_HEIGHT.get(action, 112)) * 2  # 存 2 倍大，遊戲裡縮 0.5
         ref_h = max(f.height for f in frames)  # 同一動作用同一個縮放比例
         scale = target / ref_h
         info = []
         for i, f in enumerate(frames):
-            f = f.resize((max(1, round(f.width * scale)), max(1, round(f.height * scale))), Image.LANCZOS)
+            # mul：逐格微調，讓每個動作的頭和身體跟站姿一樣大 (特效不算在身高裡)
+            m = c.get("mul", [])
+            k = scale * (m[min(i, len(m) - 1)] if m else 1.0)
+            f = f.resize((max(1, round(f.width * k)), max(1, round(f.height * k))), Image.LANCZOS)
             ax, ay = feet_anchor(f)
             ax = c.get("ax", ax)
             fn = f"hero/{action}_{i}.png"
@@ -149,6 +193,23 @@ def import_shawarma(meta):
         print("shawarma", name)
 
 
+def import_fx():
+    """招式特效：黑底圖，遊戲裡用加亮混合疊上去，所以黑色 = 透明"""
+    out_dir = os.path.join(OUT, "fx")
+    os.makedirs(out_dir, exist_ok=True)
+    for path in sorted(glob.glob(os.path.join(SRC, "fx", "*.*"))):
+        name = os.path.splitext(os.path.basename(path))[0]
+        a = np.asarray(Image.open(path).convert("RGB")).astype(np.float32)
+        a = np.clip((a - 22) * 255 / 233, 0, 255)  # 把不夠黑的底壓成全黑
+        yy, xx = np.mgrid[0:a.shape[0], 0:a.shape[1]]
+        edge = np.minimum(np.minimum(xx, a.shape[1] - 1 - xx) / (a.shape[1] * 0.08), np.minimum(yy, a.shape[0] - 1 - yy) / (a.shape[0] * 0.08))
+        a *= np.clip(edge, 0, 1)[..., None]  # 邊緣淡出，才不會看到方框
+        im = Image.fromarray(a.astype(np.uint8))
+        im.thumbnail((512, 512), Image.LANCZOS)
+        im.save(os.path.join(out_dir, name + ".png"))
+        print("fx", name, im.size)
+
+
 def import_story():
     out_dir = os.path.join(OUT, "story")
     os.makedirs(out_dir, exist_ok=True)
@@ -160,10 +221,60 @@ def import_story():
         print("story", name, im.size)
 
 
+def import_bg():
+    """遠景：縮到畫面高度，左右鏡射接成一條可無限捲動的長圖，壓暗讓前景清楚"""
+    out_dir = os.path.join(OUT, "bg")
+    os.makedirs(out_dir, exist_ok=True)
+    sky = np.array([14, 9, 28], np.float32)
+    for path in sorted(glob.glob(os.path.join(SRC, "bg", "*.*"))):
+        name = os.path.splitext(os.path.basename(path))[0]
+        im = Image.open(path).convert("RGB")
+        im = im.resize((round(im.width * 540 / im.height), 540), Image.LANCZOS)
+        a = np.asarray(im).astype(np.float32) * 0.8
+        fade = np.clip(np.arange(540) / 70.0, 0, 1)[:, None, None]   # 上緣淡進天空色 (往上跳時看得到)
+        a = a * fade + sky * (1 - fade)
+        a = np.concatenate([a, a[:, ::-1]], axis=1)
+        out = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+        out.save(os.path.join(out_dir, name + ".png"))
+        print("bg", name, out.size)
+
+
+def import_cutouts(folder, heights, default_h):
+    """洋紅背景的單一物件：去背、裁切、縮到實際會用到的大小"""
+    out_dir = os.path.join(OUT, folder)
+    os.makedirs(out_dir, exist_ok=True)
+    for path in sorted(glob.glob(os.path.join(SRC, folder, "*.*"))):
+        name = os.path.splitext(os.path.basename(path))[0]
+        im = trim(key_out(Image.open(path)))
+        h = heights.get(name, default_h)
+        im = im.resize((max(1, round(im.width * h / im.height)), h), Image.LANCZOS)
+        im.save(os.path.join(out_dir, name + ".png"))
+        print(folder, name, im.size)
+
+
+def import_stills(folder):
+    out_dir = os.path.join(OUT, folder)
+    os.makedirs(out_dir, exist_ok=True)
+    for path in sorted(glob.glob(os.path.join(SRC, folder, "*.*"))):
+        name = os.path.splitext(os.path.basename(path))[0]
+        im = Image.open(path).convert("RGB")
+        k = max(960 / im.width, 540 / im.height)
+        im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
+        x, y = (im.width - 960) // 2, (im.height - 540) // 2
+        im.crop((x, y, x + 960, y + 540)).save(os.path.join(out_dir, name + ".png"))
+        print(folder, name)
+
+
 if __name__ == "__main__":
     meta = {}
     import_hero(meta)
     import_shawarma(meta)
     import_story()
+    import_fx()
+    import_bg()
+    import_cutouts("props", {"heater": 560}, 440)
+    import_cutouts("mob", {"earthcore": 360, "flyer": 200, "item_big": 180, "item_food": 120}, 200)
+    import_cutouts("landmarks", {}, 260)
+    import_stills("ending")
     json.dump(meta, open(os.path.join(OUT, "art.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print("寫入 art.json")
