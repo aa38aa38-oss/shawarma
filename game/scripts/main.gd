@@ -52,7 +52,7 @@ const SEGMENTS := [
 	{"name": "夜市入口", "diff": 1.0, "dir": 1, "bg": "entrance", "cov": 42.0, "flyers": 5.5,
 		"queue": ["chicken:s", "chicken", "beef", "beef:l"]},
 	{"name": "攤王廣場", "diff": 1.35, "dir": -1, "bg": "plaza", "cov": 87.0, "flyers": 4.0,
-		"queue": ["beef", "spicy:l", "boss"]},
+		"queue": ["boss"], "gift": GOLD_NEED},
 	{"name": "地球沙威瑪", "diff": 1.4, "dir": 1, "bg": "space", "cov": 99.0, "flyers": 4.0, "earth": true,
 		"queue": []},
 ]
@@ -512,7 +512,12 @@ func _start_stage(s: int) -> void:
 	else:
 		earth = null
 		_spawn_shawarma(0)
-		_banner("第 %d 段" % (s + 1), "%s　共 %d 根沙威瑪" % [seg["name"], seg["queue"].size()], 2.2)
+		if seg.has("gift"):
+			p_gold = 0
+			mobs.gift_gold(int(seg["gift"]))
+			_banner("攤王登場：巨無霸沙威瑪！", "先吃下三個黃金沙威瑪，開砍！", 2.2)
+		else:
+			_banner("第 %d 段" % (s + 1), "%s　共 %d 根沙威瑪" % [seg["name"], seg["queue"].size()], 2.2)
 
 
 func _spawn_shawarma(i: int) -> void:

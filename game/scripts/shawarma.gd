@@ -21,7 +21,7 @@ const KINDS := {
 	"spicy": {"name": "辣味沙威瑪", "rows": 4, "r_core": 62.0, "r_max": 114.0, "growth": 3.8, "spin": 0.98,
 		"seed": 2.0, "grease": 1.7, "core_hp": 3, "core_time": 5.0, "init": [30.0, 56.0], "tint": Color(1.0, 0.58, 0.4)},
 	"boss": {"name": "巨無霸沙威瑪", "rows": 6, "r_core": 86.0, "r_max": 152.0, "growth": 4.2, "spin": 0.56,
-		"seed": 2.0, "grease": 2.2, "core_hp": 13, "core_time": 9.0, "init": [60.0, 88.0], "tint": Color(1.0, 0.9, 0.74)},
+		"seed": 2.0, "grease": 2.2, "core_hp": 48, "core_time": 9.0, "init": [60.0, 88.0], "tint": Color(1.0, 0.9, 0.74)},
 	"tower": {"name": "通天沙威瑪", "rows": 10, "r_core": 60.0, "r_max": 100.0, "growth": 1.8, "spin": 0.74,
 		"seed": 2.6, "grease": 3.0, "core_hp": 5, "core_time": 6.5, "init": [22.0, 36.0], "tint": Color(1.0, 0.9, 0.74)},
 }

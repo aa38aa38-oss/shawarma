@@ -3,13 +3,14 @@ extends RefCounted
 
 const FLY_R := 30.0
 const FOOD_HEAL := 4.0
+const GOLD_MAX := 3          # 同時最多幾隻黃金沙威瑪
 
 var m                      # main.gd
 var flyers: Array = []
 var items: Array = []
 var spawn_t := 2.0
-var gold: Dictionary = {}
-var gold_t := 4.0
+var golds: Array = []
+var gold_t := 2.0
 
 
 func _init(main) -> void:
@@ -20,14 +21,14 @@ func clear() -> void:
 	flyers.clear()
 	items.clear()
 	spawn_t = 2.0
-	gold = {}
-	gold_t = 4.0
+	golds.clear()
+	gold_t = 2.0
 
 
 ## 走到邊緣繞著轉時，畫面上的東西一起往後移
 func shift(dx: float) -> void:
-	if not gold.is_empty():
-		gold["p"] = Vector2(gold["p"]) + Vector2(dx * 0.5, 0)
+	for g in golds:
+		g["p"] = Vector2(g["p"]) + Vector2(dx * 0.5, 0)
 	for f in flyers:
 		f["p"] = Vector2(f["p"]) + Vector2(dx, 0)
 		f["home"] = Vector2(f["home"]) + Vector2(dx * 0.4, 0)
@@ -125,69 +126,95 @@ func update(dt: float, every: float, can_spawn: bool) -> void:
 
 
 func _update_gold(dt: float, can_spawn: bool, target: Vector2) -> void:
-	if gold.is_empty():
-		if can_spawn and not m.ult.active:
-			gold_t -= dt
-			if gold_t <= 0.0:
-				var side := -1.0 if randf() < 0.5 else 1.0
-				var from := Vector2(m.CX + side * 520.0, m.cam_y + randf_range(130, 300))
-				gold = {"p": from, "v": Vector2(-side * 220.0, 0), "to": from, "t": 0.0, "turn": 0.0}
-				m._play("core", -8.0, 2.4)
+	if can_spawn and not m.ult.active and golds.size() < GOLD_MAX:
+		gold_t -= dt
+		if gold_t <= 0.0:
+			gold_t = randf_range(1.8, 2.8)
+			_spawn_gold()
+	for g in golds:
+		var p: Vector2 = g["p"]
+		var v: Vector2 = g["v"]
+		g["t"] = float(g["t"]) + dt
+		g["turn"] = float(g["turn"]) - dt
+		var gift: bool = g["gift"]
+		var leaving := not gift and float(g["t"]) > 11.0
+		if gift:
+			# 開場送的：晃一下就自己飛到主角身上
+			var wait := float(g["wait"])
+			if float(g["t"]) > wait:
+				v = (target - p).normalized() * minf(620.0, 160.0 + (float(g["t"]) - wait) * 700.0)
+			else:
+				v = Vector2(0, sin(float(g["t"]) * 9.0) * 30.0)
+		else:
+			if float(g["turn"]) <= 0.0:
+				# 亂飛：每隔一小段時間換一個目標
+				g["turn"] = randf_range(0.45, 0.9)
+				var x := randf_range(110.0, 850.0)
+				var low: float = minf(m.floor_at(x) - 60.0, m.cam_y + 400.0)
+				g["to"] = Vector2(x, randf_range(minf(m.cam_y + 130.0, low - 40.0), low))
+				if leaving:
+					g["to"] = Vector2(-200.0 if p.x < m.CX else 1160.0, m.cam_y + 80.0)
+			v = (v + (Vector2(g["to"]) - p) * 4.2 * dt) * (1.0 - 1.5 * dt)
+			v = v.limit_length(330.0)
+		p += v * dt
+		g["p"] = p
+		g["v"] = v
+		if randf() < dt * 10.0:
+			m._particle("spark", p + Vector2(randf_range(-20, 20), randf_range(-20, 20)), Vector2(0, randf_range(10, 60)), Color(1.0, 0.85, 0.3), 2.5, 0.4)
+		if leaving and (p.x < -90.0 or p.x > 1050.0 or float(g["t"]) > 16.0):
+			g["dead"] = true
+		elif not m.ult.active and p.distance_to(target) < 58.0:
+			_catch_gold(g)
+	golds = golds.filter(func(g): return not g.has("dead"))
+
+
+func _spawn_gold() -> void:
+	var side := -1.0 if randf() < 0.5 else 1.0
+	var from := Vector2(m.CX + side * 520.0, m.cam_y + randf_range(130, 300))
+	golds.append({"p": from, "v": Vector2(-side * 220.0, 0), "to": from, "t": 0.0, "turn": 0.0, "gift": false})
+	m._play("core", -10.0, 2.4, 0.2)
+
+
+## 開場直接送 n 隻到面前
+func gift_gold(n: int) -> void:
+	for k in n:
+		var p: Vector2 = m.p_pos + Vector2((k - (n - 1) * 0.5) * 120.0, -230.0 - 40.0 * (k % 2))
+		golds.append({"p": p, "v": Vector2.ZERO, "to": p, "t": 0.0, "turn": 0.0, "gift": true, "wait": 0.9 + 0.35 * k})
+	gold_t = 8.0
+	m._play("core", -4.0, 2.2)
+
+
+func _catch_gold(g: Dictionary) -> void:
+	if g.has("dead"):
 		return
-	var p: Vector2 = gold["p"]
-	var v: Vector2 = gold["v"]
-	gold["t"] = float(gold["t"]) + dt
-	gold["turn"] = float(gold["turn"]) - dt
-	var leaving := float(gold["t"]) > 11.0
-	if float(gold["turn"]) <= 0.0:
-		# 亂飛：每隔一小段時間換一個目標
-		gold["turn"] = randf_range(0.45, 0.9)
-		var x := randf_range(110.0, 850.0)
-		var low: float = minf(m.floor_at(x) - 60.0, m.cam_y + 400.0)
-		gold["to"] = Vector2(x, randf_range(minf(m.cam_y + 130.0, low - 40.0), low))
-		if leaving:
-			gold["to"] = Vector2(-200.0 if p.x < m.CX else 1160.0, m.cam_y + 80.0)
-	v = (v + (Vector2(gold["to"]) - p) * 4.2 * dt) * (1.0 - 1.5 * dt)
-	v = v.limit_length(330.0)
-	p += v * dt
-	gold["p"] = p
-	gold["v"] = v
-	if randf() < dt * 14.0:
-		m._particle("spark", p + Vector2(randf_range(-20, 20), randf_range(-20, 20)), Vector2(0, randf_range(10, 60)), Color(1.0, 0.85, 0.3), 2.5, 0.4)
-	if p.distance_to(target) < 58.0:
-		_catch_gold()
-	elif leaving and (p.x < -90.0 or p.x > 1050.0 or float(gold["t"]) > 16.0):
-		gold = {}
-		gold_t = 4.0
-
-
-func _catch_gold() -> void:
-	var p: Vector2 = gold["p"]
-	gold = {}
-	gold_t = 5.0
-	m._eat_gold(p)
+	g["dead"] = true
+	m._eat_gold(Vector2(g["p"]))
+	if m.ult.active:
+		gold_t = 4.0          # 大招剛放完，喘口氣再飛出來
+		for o in golds:       # 其他的先飛走，免得大招一結束又馬上接下一發
+			o["t"] = maxf(float(o["t"]), 12.0)
+			o["turn"] = 0.0
 
 
 func _draw_gold(ci: CanvasItem) -> void:
-	if gold.is_empty():
-		return
 	var t: float = m.t
-	var p: Vector2 = gold["p"]
-	var pulse := 1.0 + 0.12 * sin(t * 9.0)
-	m._ellipse(ci, p, 50.0 * pulse, 50.0 * pulse, Color(1.0, 0.82, 0.15, 0.22))
-	m._ellipse(ci, p, 34.0 * pulse, 34.0 * pulse, Color(1.0, 0.95, 0.5, 0.3))
-	for k in 8:
-		var d := Vector2.from_angle(t * 2.2 + TAU * k / 8.0)
-		ci.draw_line(p + d * 38.0, p + d * (54.0 + 8.0 * sin(t * 11.0 + k)), Color(1.0, 0.92, 0.4, 0.85), 3.0)
 	var tex: Texture2D = m.tex_opt("mob/flyer")
-	if tex:
-		var w := 80.0
-		var h := w * tex.get_height() / tex.get_width()
-		var face := 1.0 if Vector2(gold["v"]).x >= 0.0 else -1.0
-		ci.draw_set_transform(p, sin(t * 6.0) * 0.15, Vector2(face, 1.0 + 0.12 * sin(t * 24.0)))
-		ci.draw_texture_rect(tex, Rect2(-w * 0.5, -h * 0.5, w, h), false, Color(1.9, 1.65, 0.55))
-		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	m._text(ci, "吃我！", p.x, p.y - 48.0, 17, Color(1.0, 0.95, 0.45), 5)
+	for g in golds:
+		var p: Vector2 = g["p"]
+		var pulse := 1.0 + 0.12 * sin(t * 9.0 + p.x * 0.02)
+		m._ellipse(ci, p, 50.0 * pulse, 50.0 * pulse, Color(1.0, 0.82, 0.15, 0.22))
+		m._ellipse(ci, p, 34.0 * pulse, 34.0 * pulse, Color(1.0, 0.95, 0.5, 0.3))
+		for k in 8:
+			var d := Vector2.from_angle(t * 2.2 + TAU * k / 8.0)
+			ci.draw_line(p + d * 38.0, p + d * (54.0 + 8.0 * sin(t * 11.0 + k)), Color(1.0, 0.92, 0.4, 0.85), 3.0)
+		if tex:
+			var w := 80.0
+			var h := w * tex.get_height() / tex.get_width()
+			var face := 1.0 if Vector2(g["v"]).x >= 0.0 else -1.0
+			ci.draw_set_transform(p, sin(t * 6.0) * 0.15, Vector2(face, 1.0 + 0.12 * sin(t * 24.0)))
+			ci.draw_texture_rect(tex, Rect2(-w * 0.5, -h * 0.5, w, h), false, Color(1.9, 1.65, 0.55))
+			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		m._text(ci, "吃我！", p.x, p.y - 48.0, 17, Color(1.0, 0.95, 0.45), 5)
 
 
 func _eat(kind: String, p: Vector2) -> void:
@@ -210,8 +237,10 @@ func _eat(kind: String, p: Vector2) -> void:
 func hit(rect: Rect2, big: bool) -> int:
 	var n := 0
 	# 刀砍到黃金沙威瑪也算吃到
-	if not gold.is_empty() and not m.ult.active and rect.grow(30.0).has_point(gold["p"]):
-		_catch_gold()
+	for g in golds:
+		if not m.ult.active and rect.grow(30.0).has_point(g["p"]):
+			_catch_gold(g)
+	golds = golds.filter(func(g): return not g.has("dead"))
 	for f in flyers:
 		if float(f["flash"]) > 0.0:
 			continue
