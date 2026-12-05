@@ -1,5 +1,5 @@
 extends Node2D
-## 沙威瑪斬 —— 偽 3D 旋轉沙威瑪 + 2D 動作
+## 末日沙威瑪 —— 偽 3D 旋轉沙威瑪 + 2D 動作
 ##
 ## 一關 = 一串沙威瑪排隊上場，最後是巨無霸 BOSS。
 ## 每根沙威瑪：砍光肉 → 沙威核露出 → 打爆 → 下一根滑進來。
@@ -67,14 +67,18 @@ const ENDING := [
 	{"head": "那天晚上", "text": "……月亮，開始自轉了。", "sfx": "siren", "shake": 2.0},
 ]
 
-## 開場：災難片預告 (圖片放 assets/story/story_1.png ~ story_6.png)
+## 開場：災難片預告。img = assets/ 底下的圖；cam = 鏡頭運動樣式；
+## card = 圖鑑頁 (整張原圖放左邊、字放右邊)，hold = 打完字後停幾秒
 const STORY := [
-	{"head": "西元 2026 年", "text": "這座城市，迎來了最後一個平靜的夜晚。", "sfx": "", "shake": 0.0},
-	{"head": "晚上 11 點 47 分", "text": "夜市第三攤的沙威瑪，拒絕打烊。", "sfx": "rumble", "shake": 7.0},
-	{"head": "72 小時後", "text": "全市百分之八十七的面積，已被沙威瑪覆蓋壟罩。", "sfx": "siren", "shake": 2.0},
-	{"head": "軍方全面應戰", "text": "「報告指揮官……弟兄們真的吃不下了。」", "sfx": "slam", "shake": 3.0},
-	{"head": "沙威核不毀，肉就不停", "text": "就在人類即將放棄晚餐之際，英雄奇異果，拔出了光劍。", "sfx": "slam", "shake": 3.0},
-	{"head": "拯救世界", "text": "砍爆所有亂長的沙威瑪。確實破壞沙威核。一根都不能留！", "sfx": "finish", "shake": 9.0},
+	{"img": "story/story_1", "cam": 0, "head": "西元 2026 年", "text": "這座城市，迎來了最後一個平靜的夜晚。", "sfx": "", "shake": 0.0},
+	{"img": "story/story_2", "cam": 1, "head": "晚上 11 點 47 分", "text": "夜市第三攤的沙威瑪，拒絕打烊。", "sfx": "rumble", "shake": 7.0},
+	{"img": "meme/endless", "card": true, "hold": 4.0, "head": "永遠切不完", "text": "老闆切了三天三夜。\n肉串，一公分都沒有變細。", "sfx": "slam", "shake": 4.0},
+	{"img": "meme/farm", "card": true, "hold": 3.5, "head": "全球新物種？", "text": "郊區驚現沙威瑪養殖場。\n牠們……長出腳了。", "sfx": "siren", "shake": 5.0},
+	{"img": "story/story_3", "cam": 2, "head": "72 小時後", "text": "全市百分之八十七的面積，已被沙威瑪覆蓋壟罩。", "sfx": "siren", "shake": 2.0},
+	{"img": "story/story_4", "cam": 3, "head": "軍方全面應戰", "text": "「報告指揮官……弟兄們真的吃不下了。」", "sfx": "slam", "shake": 3.0},
+	{"img": "meme/anatomy", "card": true, "hold": 8.0, "head": "機密解剖圖", "text": "科學家緊急公開研究成果。\n弱點只有一個：沙威核。", "sfx": "slam", "shake": 3.0},
+	{"img": "story/story_5", "cam": 4, "head": "沙威核不毀，肉就不停", "text": "就在人類即將放棄晚餐之際，英雄奇異果，拔出了光劍。", "sfx": "slam", "shake": 3.0},
+	{"img": "story/story_6", "cam": 5, "head": "拯救世界", "text": "砍爆所有亂長的沙威瑪。確實破壞沙威核。一根都不能留！", "sfx": "finish", "shake": 9.0},
 ]
 const STORY_TITLE_T := 3.2     # 最後的大標題停多久
 
@@ -211,6 +215,8 @@ var story_mode := "intro"      # intro / end
 var ending_imgs: Array = []
 var turn_i := 0
 var slabs: Array = []          # 削下來的肉片
+var flung: Array = []          # 暴走時甩出來打人的肉片
+var fling_t := 0.0
 var pile: Array = []           # 堆在地上的肉片
 var cuts: Array = []           # 砍過的白色斬線
 var slab_shapes: Array = []
@@ -304,9 +310,8 @@ func _load_art() -> void:
 	meat_tex = load("res://assets/shawarma/meat_surface.png")
 	raw_tex = load("res://assets/shawarma/meat_raw.png")
 	core_tex = load("res://assets/shawarma/core.png")
-	for i in STORY.size():
-		var path := "res://assets/story/story_%d.png" % (i + 1)
-		story_imgs.append(load(path) if ResourceLoader.exists(path) else null)
+	for page in STORY:
+		story_imgs.append(tex_opt(String(page["img"])))
 	for i in ENDING.size():
 		var path := "res://assets/ending/ending_%d.png" % (i + 1)
 		ending_imgs.append(load(path) if ResourceLoader.exists(path) else null)
@@ -406,6 +411,7 @@ func _input(event: InputEvent) -> void:
 func _to_title() -> void:
 	state = "title"
 	state_t = 0.0
+	flung.clear()
 	slabs.clear()
 	pile.clear()
 	cuts.clear()
@@ -444,6 +450,7 @@ func _start_stage(s: int) -> void:
 	stage_time = 0.0
 	drops.clear()
 	waves.clear()
+	flung.clear()
 	slabs.clear()
 	pile.clear()
 	cuts.clear()
@@ -490,6 +497,8 @@ func _spawn_shawarma(i: int) -> void:
 	shaw = ShawarmaScript.new()
 	shaw.setup(spec[0], float(seg["diff"]), spec[1] if spec.size() > 1 else "")
 	shaw.cx = CX + 720.0 * int(seg["dir"])
+	shaw.can_rage = i == seg["queue"].size() - 1
+	flung.clear()
 	shaw_state = "arrive"
 	shaw_t = 0.0
 	girth_step = 0
@@ -657,7 +666,7 @@ func _update_story(dt: float, confirm: bool) -> void:
 			story_chars = txt.length()
 		else:
 			_story_page(story_i + 1)
-	elif story_hold > 2.6:
+	elif story_hold > float(page.get("hold", 2.6)):
 		_story_page(story_i + 1)
 
 
@@ -702,6 +711,10 @@ func _update_play(dt: float) -> void:
 			_hurt(2.0 if earth else 3.0, float(w["x"]) - float(w["dir"]) * 10.0)
 	waves = waves.filter(func(w): return float(w["x"]) > -40.0 and float(w["x"]) < W + 40.0)
 
+	_update_flung(dt)
+	if state != "play":
+		return
+
 	# 熱油滴
 	if shaw_state == "fight" and shaw:
 		grease_t -= dt
@@ -739,6 +752,7 @@ func _update_shawarma(dt: float) -> void:
 				shaw_state = "fight"
 				shaw_t = 0.0
 				shake = 3.0
+				shaw.rage_from = shaw.ratio()
 				_play("splat", -6.0, 0.5)
 		"fight":
 			shaw.update(dt)
@@ -751,6 +765,13 @@ func _update_shawarma(dt: float) -> void:
 				shaw.punch(1.0 if randf() < 0.5 else -1.0, 240.0)
 				shake = maxf(shake, 4.0)
 				_play("rumble", -10.0, 1.5)
+			if shaw.can_rage and not shaw.rage and not shaw.core_phase and shaw.ratio() < shaw.rage_from * 0.55:
+				_start_rage()
+			if shaw.rage and not shaw.core_phase:
+				fling_t -= dt
+				if fling_t <= 0.0:
+					fling_t = 1.25 if shaw.is_boss else 1.5
+					_fling(3 if shaw.is_boss else 2)
 			if not shaw.core_phase:
 				if shaw.ratio() < (0.11 if shaw.nrow > 7 else 0.06):
 					_burn_scraps()
@@ -801,11 +822,18 @@ func _update_earth(dt: float) -> void:
 		mobs.drop_item(Vector2(CX - 180, cam_y + 120), "food")
 		mobs.drop_item(Vector2(CX + 180, cam_y + 120), "food")
 		if earth.layer == 1:
-			_banner("削穿地表！", "下面是地函肉層，小心噴發！", 2.4)
+			earth.rage = true
+			fling_t = 2.0
+			_banner("地球暴走！", "削穿地表！它開始狂轉、甩肉攻擊！", 2.4)
 		else:
 			mobs.drop_item(Vector2(CX, cam_y + 100), "big")
 			_banner("地心沙威核 露出！", "「地球老闆說：不能浪費食物！」", 2.6)
 		wave_t = 3.0
+	if earth.rage:
+		fling_t -= dt
+		if fling_t <= 0.0:
+			fling_t = 2.3
+			_fling(2)
 	# 地函噴發：從兩邊衝過來的熱浪
 	if earth.layer >= 1:
 		wave_t -= dt
@@ -826,7 +854,95 @@ func _update_earth(dt: float) -> void:
 		_particle("steam", Vector2(x, floor_at(x) - 4.0), Vector2(randf_range(-20, 20), randf_range(-60, -30)), Color(1, 0.9, 0.8, 0.1), randf_range(8, 15), 1.4)
 
 
+## 打到一半：加速旋轉、加速長肉、把肉片甩出來
+func _start_rage() -> void:
+	shaw.rage = true
+	for i in shaw.meat.size():
+		shaw.meat[i] = minf(Shawarma.MEAT_MAX, shaw.meat[i] + 14.0) if shaw.meat[i] > 0.0 else 20.0
+		shaw.fresh[i] = 1.0
+		shaw.bulge[i] = 1.0
+	fling_t = 0.6
+	shake = 14.0
+	zoom = 0.09
+	flash_screen = 0.15
+	hitstop = 0.12
+	shaw.punch(1.0, 480.0)
+	_banner("沙威瑪暴走！", "轉更快、長更快——小心甩出來的肉片！", 1.8)
+	_play("siren", -4.0, 1.3)
+	_play("rumble", 0.0, 1.4)
+
+
+## 甩出 n 片肉，用拋物線飛向主角附近 (第一片瞄準本人)
+func _fling(n: int) -> void:
+	var aim := p_pos + Vector2(0, -45)
+	for k in n:
+		var to := aim
+		if k > 0:
+			to.x += (1.0 if k % 2 == 1 else -1.0) * randf_range(130, 230)
+		var from: Vector2
+		var tint := Color.WHITE
+		if earth:
+			var x := CX + (-1.0 if randf() < 0.5 else 1.0) * randf_range(230, 430)
+			from = Vector2(x, floor_at(x) - 20.0)
+		else:
+			var side := -1.0 if (k + int(t * 3.0)) % 2 == 0 else 1.0
+			from = Vector2(shaw.cx + side * shaw.r_max, clampf(to.y - randf_range(20, 90), shaw.top + 10.0, shaw.bot - 40.0))
+			tint = shaw.tint
+		var fly := randf_range(0.8, 0.95)
+		var g := 900.0
+		var v := (to - from - Vector2(0, 0.5 * g * fly * fly)) / fly
+		flung.append({"p": from, "v": v, "g": g, "age": 0.0, "to": to.x, "s": 64.0, "rot": randf() * TAU, "vr": 15.0,
+			"shape": randi() % slab_shapes.size(), "u": randf_range(0.0, 0.8), "w": randf_range(0.0, 0.7), "c": tint})
+	_play("dash", -4.0, 0.7, 0.1)
+
+
+func _update_flung(dt: float) -> void:
+	for f in flung:
+		f["age"] = float(f["age"]) + dt
+		var v := Vector2(f["v"]) + Vector2(0, float(f["g"]) * dt)
+		var p := Vector2(f["p"]) + v * dt
+		f["v"] = v
+		f["p"] = p
+		f["rot"] = float(f["rot"]) + float(f["vr"]) * dt
+		if randf() < dt * 22.0:
+			_particle("juice", p, Vector2(randf_range(-60, 60), randf_range(-60, 40)), Color(1.0, 0.72, 0.2, 0.9), 2.6, 0.35)
+		if float(f["age"]) > 0.25 and p.distance_to(p_pos + Vector2(0, -50)) < 38.0:
+			f["dead"] = true
+			_hurt(2.0, p.x - v.x * 0.1)
+			if state != "play":
+				break
+		elif v.y > 0.0 and p.y > floor_at(p.x) - 8.0:
+			f["dead"] = true
+			for k in 5:
+				_particle("juice", Vector2(p.x, floor_at(p.x)), Vector2(randf_range(-150, 150), randf_range(-240, -60)), Color(1.0, 0.75, 0.2), 3.0, 0.4)
+			_play("splat", -11.0, randf_range(1.0, 1.3), 0.1)
+	flung = flung.filter(func(f): return not f.has("dead"))
+
+
+## 甩過來的肉片可以直接砍掉
+func _cut_flung(rect: Rect2) -> void:
+	var n := flung.size()
+	for f in flung:
+		var p := Vector2(f["p"])
+		if float(f["age"]) > 0.08 and rect.grow(24.0).has_point(p):
+			f["dead"] = true
+			score += 150
+			_particle("impact", p, Vector2.ZERO, Color.WHITE, 24.0, 0.15)
+			_cut(p, randf_range(-0.6, 0.6), 130.0, 6.0, 0.16)
+			for k in 2:
+				_slab(p, Vector2(randf_range(-260, 260), randf_range(-320, -90)), randf_range(20, 28))
+	flung = flung.filter(func(f): return not f.has("dead"))
+	if flung.size() < n:
+		combo += n - flung.size()
+		combo_t = 1.2
+		best_combo = maxi(best_combo, combo)
+		hitstop = maxf(hitstop, 0.025)
+		shake = maxf(shake, 5.0)
+		_play("slice", -2.0, 1.35, 0.05)
+
+
 func _earth_destroyed() -> void:
+	flung.clear()
 	state = "boom"
 	state_t = 0.0
 	total_time += stage_time
@@ -898,6 +1014,7 @@ func _enter_core() -> void:
 
 
 func _shawarma_destroyed() -> void:
+	flung.clear()
 	shaw.core_phase = false
 	shaw_state = "explode"
 	shaw_t = 0.0
@@ -946,6 +1063,7 @@ func _shawarma_destroyed() -> void:
 
 
 func _stage_clear() -> void:
+	flung.clear()
 	state = "clear"
 	state_t = 0.0
 	total_time += stage_time
@@ -1086,6 +1204,8 @@ func _update_player(dt: float) -> void:
 		else:
 			phi += over / (shaw.r_max if shaw else 120.0)
 		mobs.shift(-(phi - old_phi) * 150.0)
+		for f in flung:
+			f["p"] = Vector2(f["p"]) + Vector2(-(phi - old_phi) * 150.0, 0)
 		for d in pile:
 			var q := Vector2(d["p"])
 			q.x = fposmod(q.x - (phi - old_phi) * 150.0 + 60.0, W + 120.0) - 60.0
@@ -1271,6 +1391,8 @@ func _ice_land() -> void:
 
 ## 一次攻擊判定：砍肉、打沙威核、打擊感全部在這裡
 func _strike(rect: Rect2, mult: float, big: bool, core_dmg: int, ang: float) -> void:
+	if state == "play":
+		_cut_flung(rect)
 	var flyers_hit: int = mobs.hit(rect, big)
 	if flyers_hit > 0:
 		combo += flyers_hit
@@ -2052,6 +2174,8 @@ func _draw_glow(ci: CanvasItem) -> void:
 			var rad := s.cell_radius(i)
 			var pts := [s.pp(rad, a0, yt), s.pp(rad, a1, yt), s.pp(rad, a1, yt + ROW_H), s.pp(rad, a0, yt + ROW_H)]
 			var gl := Color(spec * 1.0, spec * 0.85, spec * 0.6) + Color(rim, rim * 0.4, rim * 0.05)
+			if s.rage:
+				gl += Color(0.3, 0.05, 0.0) * s.rage_k * (0.55 + 0.45 * sin(t * 13.0))
 			if s.bulge[i] > 0.0:
 				gl += Color(0.22, 0.18, 0.08) * s.bulge[i]
 			_b_quad(pts, gl)
@@ -2064,6 +2188,20 @@ func _draw_glow(ci: CanvasItem) -> void:
 					ci.draw_line(gp + Vector2(-5, 0), gp + Vector2(5, 0), gc, 1.5)
 					ci.draw_line(gp + Vector2(0, -5), gp + Vector2(0, 5), gc, 1.5)
 	_b_flush(ci)
+	if s.rage:
+		# 高速旋轉的風切線
+		var h := s.bot - s.top
+		for k in 6:
+			var yy := s.top + h * fposmod(k * 0.173 + 0.07, 1.0)
+			var a0 := fposmod(t * (9.0 + k) + k * 2.1, TAU)
+			var line := PackedVector2Array()
+			for j in 7:
+				var a := a0 + j * 0.2
+				line.append(Vector2(s.cx + (s.r_max + 14.0 + k * 3.0) * sin(a), yy + (s.r_max + 14.0) * Shawarma.ELL * cos(a)))
+			ci.draw_polyline(line, Color(1.0, 0.6, 0.25, 0.55 * s.rage_k), 3.0)
+		if not s.core_phase and fling_t < 0.45 and int(t * 14.0) % 2 == 0:
+			for side in [-1.0, 1.0]:
+				_text(ci, "！", s.cx + side * (s.r_max + 30.0), maxf(s.top + 40.0, cam_y + 150.0), 46, Color(1.0, 0.35, 0.1), 8, Color(1, 1, 0.8))
 
 
 # ------------------------------------------------------------------
@@ -2112,6 +2250,16 @@ func _draw_fx_front(ci: CanvasItem) -> void:
 	mobs.draw(ci)
 	for d in slabs:
 		_b_slab(d, clampf(float(d["life"]) * 3.0, 0.0, 1.0))
+	# 甩過來打人的肉片：紅熱外圈 + 落點警示，要跟一般碎肉分得出來
+	for f in flung:
+		var to := float(f["to"])
+		var blink := 0.5 + 0.5 * sin(t * 18.0)
+		_b_ellipse(Vector2(to, floor_at(to) + 2.0), 40.0, 11.0, Color(1.0, 0.1, 0.05, 0.45 + 0.4 * blink))
+		_b_ellipse(Vector2(f["p"]), 46.0, 42.0, Color(1.0, 0.08, 0.02, 0.55))
+		_b_ellipse(Vector2(f["p"]), 31.0, 28.0, Color(1.0, 0.93, 0.35, 0.8))
+	_b_flush(ci)
+	for f in flung:
+		_b_slab(f, 1.0)
 	for p in particles:
 		if p["k"] == "chunk":
 			var reg: Rect2 = p["reg"]
@@ -2501,6 +2649,62 @@ func _cover(ci: CanvasItem, tx: Texture2D, zm: float, pan: Vector2, col: Color) 
 	ci.draw_texture_rect(tx, Rect2(-room + Vector2(pan.x * room.x, pan.y * room.y), sz), false, col)
 
 
+## 一般故事頁：滿版插圖 + 電影黑邊
+func _draw_film_page(ci: CanvasItem, page: Dictionary, img, jolt: Vector2, fade: float) -> void:
+	var cam := int(page.get("cam", story_i % 6))
+	if img != null:
+		# 鏡頭運動：推近 / 拉遠 / 搖鏡
+		var q := clampf(state_t / 6.0, 0.0, 1.0)
+		var zm: float = [1.04 + 0.12 * q, 1.2 - 0.14 * q, 1.18, 1.1 + 0.08 * q, 1.2 - 0.1 * q, 1.22 - 0.2 * minf(1.0, state_t * 2.5) + 0.08 * q][cam]
+		var pan := Vector2.ZERO
+		if cam == 2:
+			pan = Vector2(0.9 - 1.8 * q, 0)
+		elif cam == 3:
+			pan = Vector2(0, -0.7 + 1.0 * q)
+		_cover(ci, img, zm, pan + jolt * 0.04, Color(fade, fade, fade))
+	if cam == 2 and story_mode == "intro":
+		ci.draw_rect(Rect2(0, 0, W, H), Color(1, 0.05, 0.0, 0.1 * maxf(0.0, sin(t * 6.0))))
+	# 電影黑邊
+	ci.draw_rect(Rect2(0, 0, W, 62), Color(0, 0, 0))
+	ci.draw_rect(Rect2(0, 430, W, 110), Color(0, 0, 0))
+	var ha := clampf((state_t - 0.2) * 3.0, 0.0, 1.0)
+	var slam := 1.0 + pow(maxf(0.0, 1.0 - (state_t - 0.2) / 0.18), 2.0) * 0.8 if state_t > 0.2 else 1.8
+	_text(ci, String(page["head"]), CX, 112, 38, Color(1.0, 0.86, 0.4, ha), 12, Color(0, 0, 0, ha), slam)
+	var txt: String = page["text"]
+	var shown := txt.substr(0, int(story_chars))
+	var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x
+	ci.draw_string(font, Vector2(CX - tw * 0.5, 474), shown, HORIZONTAL_ALIGNMENT_LEFT, -1, 25, Color(1, 1, 1))
+	if story_chars >= txt.length():
+		_text(ci, "▼", CX, 512, 14, Color(1, 0.9, 0.4, 0.5 + 0.5 * sin(t * 6)), 3)
+
+
+## 圖鑑頁：原圖整張放左邊 (字才看得清楚)，標題和旁白放右邊
+func _draw_card_page(ci: CanvasItem, page: Dictionary, img, jolt: Vector2, fade: float) -> void:
+	var back = tex_opt("story/story_3")
+	if back != null:
+		_cover(ci, back, 1.1 + state_t * 0.01, Vector2.ZERO, Color(0.2 * fade, 0.14 * fade, 0.16 * fade))
+	if img != null:
+		var k := minf(560.0 / img.get_width(), 508.0 / img.get_height())
+		var sz := Vector2(img.get_width(), img.get_height()) * k
+		var pop := 1.0 + pow(maxf(0.0, 1.0 - state_t / 0.22), 2.0) * 0.45
+		ci.draw_set_transform(Vector2(304, 270) + jolt * 0.5, -0.012 + 0.004 * sin(t * 1.3), Vector2.ONE * pop)
+		ci.draw_rect(Rect2(-sz * 0.5 - Vector2(8, 8), sz + Vector2(16, 16)), Color(1.0, 0.93, 0.76, fade))
+		ci.draw_texture_rect(img, Rect2(-sz * 0.5, sz), false, Color(1, 1, 1, fade))
+		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var ha := clampf((state_t - 0.2) * 3.0, 0.0, 1.0)
+	_text(ci, String(page["head"]), 772, 200, 44, Color(1.0, 0.86, 0.4, ha), 12, Color(0, 0, 0, ha))
+	var txt: String = page["text"]
+	var left := int(story_chars)
+	var y := 272.0
+	for line in txt.split("\n"):
+		var tw := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+		ci.draw_string(font, Vector2(772 - tw * 0.5, y), line.substr(0, maxi(0, left)), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1))
+		left -= line.length() + 1
+		y += 40.0
+	if story_chars >= txt.length():
+		_text(ci, "▼", 772, 400, 14, Color(1, 0.9, 0.4, 0.5 + 0.5 * sin(t * 6)), 3)
+
+
 func _draw_story(ci: CanvasItem) -> void:
 	ci.draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0))
 	var jolt := Vector2(randf_range(-shake, shake), randf_range(-shake, shake)) if shake > 0.0 else Vector2.ZERO
@@ -2512,53 +2716,33 @@ func _draw_story(ci: CanvasItem) -> void:
 			_cover(ci, last, 1.12 + state_t * 0.03, Vector2.ZERO, Color(0.45, 0.35, 0.35))
 		var k := 1.0 + pow(maxf(0.0, 1.0 - state_t / 0.22), 2.0) * 2.5
 		var intro := story_mode == "intro"
-		_text(ci, "沙威瑪斬" if intro else "全劇終？", CX + jolt.x, 300 + jolt.y, 130, Color(1.0, 0.8, 0.25), 24, Color(0.45, 0.06, 0.0), k)
+		_text(ci, "末日沙威瑪" if intro else "全劇終？", CX + jolt.x, 300 + jolt.y, 130, Color(1.0, 0.8, 0.25), 24, Color(0.45, 0.06, 0.0), k)
 		if state_t > 0.6:
-			_text(ci, "SHAWARMA  SLASH", CX, 356, 30, Color(1, 0.55, 0.35), 8)
+			_text(ci, "DOOMSDAY  SHAWARMA", CX, 356, 30, Color(1, 0.55, 0.35), 8)
 		if state_t > 1.2:
 			_text(ci, "任務：砍爆所有沙威瑪，破壞沙威核" if intro else "感謝遊玩。月亮的肉，下次再砍。", CX, 420, 22, Color(1, 1, 1), 6)
 	else:
 		var page: Dictionary = pages[story_i]
 		var img = imgs[story_i]
 		var fade := clampf(state_t * 2.2, 0.0, 1.0)
-		if img != null:
-			# 鏡頭運動：推近 / 拉遠 / 搖鏡
-			var q := clampf(state_t / 6.0, 0.0, 1.0)
-			var zm: float = [1.04 + 0.12 * q, 1.2 - 0.14 * q, 1.18, 1.1 + 0.08 * q, 1.2 - 0.1 * q, 1.22 - 0.2 * minf(1.0, state_t * 2.5) + 0.08 * q][story_i]
-			var pan := Vector2.ZERO
-			if story_i == 2:
-				pan = Vector2(0.9 - 1.8 * q, 0)
-			elif story_i == 3:
-				pan = Vector2(0, -0.7 + 1.0 * q)
-			_cover(ci, img, zm, pan + jolt * 0.04, Color(fade, fade, fade))
-		if story_i == 2 and story_mode == "intro":
-			ci.draw_rect(Rect2(0, 0, W, H), Color(1, 0.05, 0.0, 0.1 * maxf(0.0, sin(t * 6.0))))
-		# 電影黑邊
-		ci.draw_rect(Rect2(0, 0, W, 62), Color(0, 0, 0))
-		ci.draw_rect(Rect2(0, 430, W, 110), Color(0, 0, 0))
-		var ha := clampf((state_t - 0.2) * 3.0, 0.0, 1.0)
-		var slam := 1.0 + pow(maxf(0.0, 1.0 - (state_t - 0.2) / 0.18), 2.0) * 0.8 if state_t > 0.2 else 1.8
-		_text(ci, String(page["head"]), CX, 112, 38, Color(1.0, 0.86, 0.4, ha), 12, Color(0, 0, 0, ha), slam)
-		var txt: String = page["text"]
-		var shown := txt.substr(0, int(story_chars))
-		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x
-		ci.draw_string(font, Vector2(CX - tw * 0.5, 474), shown, HORIZONTAL_ALIGNMENT_LEFT, -1, 25, Color(1, 1, 1))
-		if story_chars >= txt.length():
-			_text(ci, "▼", CX, 512, 14, Color(1, 0.9, 0.4, 0.5 + 0.5 * sin(t * 6)), 3)
+		if page.get("card", false):
+			_draw_card_page(ci, page, img, jolt, fade)
+		else:
+			_draw_film_page(ci, page, img, jolt, fade)
 	_text(ci, "點擊 / X 下一幕　　C 跳過", W - 120, 34, 14, Color(1, 1, 1, 0.65), 3)
 	if flash_screen > 0.0:
 		ci.draw_rect(Rect2(0, 0, W, H), Color(1, 0.95, 0.85, flash_screen * 3.5))
 
 
 func _draw_title(ci: CanvasItem) -> void:
-	var img = story_imgs[2]
+	var img = tex_opt("story/story_3")
 	if img != null:
 		_cover(ci, img, 1.08 + 0.04 * sin(t * 0.25), Vector2(sin(t * 0.17), 0), Color(0.75, 0.7, 0.72))
 	ci.draw_rect(Rect2(0, 0, W, H), Color(0.05, 0, 0.05, 0.35))
 	var bob := sin(t * 2.2) * 4.0
 	_text(ci, "奇異果英雄傳 外傳", CX, 112 + bob, 26, Color(0.75, 1, 0.8), 8)
-	_text(ci, "沙威瑪斬", CX, 220 + bob, 112, Color(1.0, 0.8, 0.25), 22, Color(0.4, 0.07, 0.0))
-	_text(ci, "SHAWARMA  SLASH", CX, 264 + bob, 26, Color(1, 0.55, 0.35), 8)
+	_text(ci, "末日沙威瑪", CX, 220 + bob, 108, Color(1.0, 0.8, 0.25), 22, Color(0.4, 0.07, 0.0))
+	_text(ci, "DOOMSDAY  SHAWARMA", CX, 264 + bob, 26, Color(1, 0.55, 0.35), 8)
 	_text(ci, "這座城市已被沙威瑪壟罩。砍得比它長得快，破壞沙威核！", CX, 350, 21, Color(1, 1, 1), 7)
 	_text(ci, "按 Enter / X 或點擊畫面 開始", CX, 428, 26, Color(1, 1, 0.5, 0.55 + 0.45 * sin(t * 5)), 8)
 	_text(ci, "←→移動 Z跳 X斬 C衝刺　招式：↑+X　↓+X　跳+X　衝刺+X", CX, 470, 16, Color(0.9, 0.9, 1), 5)

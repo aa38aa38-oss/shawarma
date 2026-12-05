@@ -42,6 +42,10 @@ var core_hp_max := 4
 var core_time_max := 5.0
 var tint := Color.WHITE
 var is_boss := false
+var can_rage := false              # 每段最後一根：打到一半會暴走
+var rage := false
+var rage_k := 0.0                  # 暴走的加速程度 0→1
+var rage_from := 0.0               # 開打時的肉量
 
 var cx := 480.0
 var bot := 452.0
@@ -197,7 +201,9 @@ func face_meat(f: int) -> float:
 # ---------------- 更新 ----------------
 func update(dt: float) -> void:
 	life_t += dt
-	spin += spin_speed * dt * (0.5 if core_phase else 1.0)
+	if rage:
+		rage_k = move_toward(rage_k, 1.0, dt * 1.4)
+	spin += spin_speed * dt * (0.5 if core_phase else 1.0) * (1.0 + 1.8 * rage_k)
 	core_flash -= dt
 	_update_body(dt)
 	spill_t -= dt
@@ -218,7 +224,7 @@ func update(dt: float) -> void:
 			var i := c * nrow + r
 			var m := meat[i]
 			if m > 0.0:
-				var nm := minf(MEAT_MAX, m + growth * dt)
+				var nm := minf(MEAT_MAX, m + growth * dt * (1.0 + 0.6 * rage_k))
 				if int(nm / 25.0) > int(m / 25.0):
 					bulge[i] = 1.0
 					events.append(["swell", c, r])
@@ -231,7 +237,7 @@ func update(dt: float) -> void:
 			else:
 				var nb := maxf(maxf(meat[cl + r], meat[cr + r]), maxf(meat[c * nrow + maxi(r - 1, 0)], meat[c * nrow + mini(r + 1, nrow - 1)]))
 				if nb > 55.0:
-					seed_t[i] += dt
+					seed_t[i] += dt * (1.0 + rage_k)
 					if seed_t[i] > seed_delay:
 						meat[i] = 8.0
 						fresh[i] = 1.0

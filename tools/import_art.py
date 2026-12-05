@@ -265,6 +265,16 @@ def import_stills(folder):
         print(folder, name)
 
 
+def import_meme():
+    """網路流傳的沙威瑪圖鑑：原圖照放 (不裁切，保留浮水印與出處)"""
+    out_dir = os.path.join(OUT, "meme")
+    os.makedirs(out_dir, exist_ok=True)
+    for path in sorted(glob.glob(os.path.join(SRC, "meme", "*.*"))):
+        name = os.path.splitext(os.path.basename(path))[0]
+        Image.open(path).convert("RGB").save(os.path.join(out_dir, name + ".png"))
+        print("meme", name)
+
+
 if __name__ == "__main__":
     meta = {}
     import_hero(meta)
@@ -276,5 +286,6 @@ if __name__ == "__main__":
     import_cutouts("mob", {"earthcore": 360, "flyer": 200, "item_big": 180, "item_food": 120}, 200)
     import_cutouts("landmarks", {}, 260)
     import_stills("ending")
+    import_meme()
     json.dump(meta, open(os.path.join(OUT, "art.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print("寫入 art.json")

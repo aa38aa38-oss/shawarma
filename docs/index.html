@@ -3,7 +3,7 @@
 	<head>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
-		<title>沙威瑪斬</title>
+		<title>末日沙威瑪</title>
 		<style>
 html, body, #canvas {
 	margin: 0;
@@ -78,7 +78,7 @@ body {
 		</style>
 		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
-
+<style>#status{background-color:#0e0614}#load-pct{position:absolute;left:0;right:0;bottom:3%;text-align:center;color:#ffd66b;font:bold 16px sans-serif}</style><script>document.addEventListener('DOMContentLoaded',function(){var bar=document.getElementById('status-progress'),box=document.getElementById('status');if(!bar||!box)return;var t=document.createElement('div');t.id='load-pct';t.textContent='下載中……';box.appendChild(t);var timer=setInterval(function(){if(!t.isConnected){clearInterval(timer);return;}if(bar.max>0&&bar.value>0){var p=Math.min(100,Math.floor(bar.value/bar.max*100));t.textContent=p<100?'下載中 '+p+'%':'馬上就好……';}},150);});</script>
 	</head>
 	<body>
 		<canvas id="canvas">
@@ -97,7 +97,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":21392576,"index.wasm":35376909},"focusCanvas":true,"gdextensionLibs":[]};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":6246192,"index.wasm":35376909},"focusCanvas":true,"gdextensionLibs":[]};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 

@@ -15,9 +15,9 @@ dest_files=["res://.godot/imported/trucks.png-0c889aac17a37a9795394d3a8550ac79.c
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.82
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0

@@ -1,4 +1,4 @@
-# 沙威瑪斬 (Shawarma Slash) — 給 Claude 的專案說明
+# 末日沙威瑪 (Doomsday Shawarma，舊名「沙威瑪斬」) — 給 Claude 的專案說明
 
 這個專案原本在雲端工作階段開發，現在搬到使用者的 Windows 電腦：
 `C:\Users\aa37a\Downloads\shawarma`。接下來要「大改特改」，並用使用者 Chrome 裡的 Gemini 生圖。
@@ -60,6 +60,14 @@ godot --headless --path game --fixed-fps 60 --disable-vsync --quit-after 90000 -
 - 段落設定在 `main.gd` 的 `SEGMENTS`，結局文字在 `ENDING`。
 - `art_src/` 的 bg、props、mob、ending、landmarks 都由 `tools/import_art.py` 轉進 `game/assets/`。
 - Gemini 洋紅背景圖有時會在上方多出半透明重影，提示詞加上「no reflections, no ghost copies, cel-shaded, crisp outlines」可避免。
+
+## 載入速度與小 BOSS 暴走 (2026-12-05)
+
+- 手機載入曾經很慢：素材包 21MB。大張插圖改有損壓縮匯入後約 6MB。**新增圖片後要跑** `godot --headless --path game --import`、`python tools/compress_assets.py`、再 `--import` 一次 (hero/ 保持無損)。
+- 開機畫面 `game/assets/splash.png` 由 `python tools/make_splash.py` 產生；下載百分比寫在 `export_presets.cfg` 的 `html/head_include`。
+- 每段最後一根 (`can_rage`) 肉削到開打時的 55% 會暴走：肉暴增一輪、轉更快、長更快、甩肉片打人 (`_start_rage`／`_fling`，肉片可以砍掉)。地球在削穿地表後暴走。
+- 開場穿插三張網路流傳的圖 (`art_src/meme/`，有他人浮水印與出處；使用者 2026-12-05 決定直接用原圖，勿裁掉浮水印)。
+- 電腦自己玩合計約 158 秒；本機網頁版內建瀏覽器約 59 FPS；原生第 4 段平均 158 FPS。手機幀率未實測。
 
 ## 大改版企劃（2026-12-05 使用者同意）
 

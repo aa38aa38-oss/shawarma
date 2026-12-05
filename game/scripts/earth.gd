@@ -18,6 +18,8 @@ var rnd := PackedFloat32Array()
 var layer := 0                             # 0 地表, 1 地函, 2 地心
 var rot := 0.0
 var spin := 0.2
+var rage := false                          # 削穿地表後暴走
+var rage_k := 0.0
 var core_hp := CORE_HP
 var core_flash := 0.0
 var t := 0.0
@@ -97,7 +99,9 @@ func ratio() -> float:
 
 func update(dt: float) -> void:
 	t += dt
-	rot += spin * dt * (1.6 if layer >= 2 else 1.0)
+	if rage:
+		rage_k = move_toward(rage_k, 1.0, dt * 1.0)
+	rot += spin * dt * (1.6 if layer >= 2 else 1.0) * (1.0 + 1.0 * rage_k)
 	core_flash -= dt
 	for k in LANDMARKS.size():
 		lm_r[k] = lerpf(lm_r[k], _lm_target(k), 1.0 - exp(-dt * 5.0))
@@ -105,7 +109,7 @@ func update(dt: float) -> void:
 		if flash[i] > 0.0:
 			flash[i] -= dt
 		if layer < 2 and meat[i] > 4.0:
-			meat[i] = minf(100.0, meat[i] + GROW[layer] * dt)
+			meat[i] = minf(100.0, meat[i] + GROW[layer] * dt * (1.0 + 0.5 * rage_k))
 
 
 ## 回傳 [中心點, 削掉的量, 欄號]
