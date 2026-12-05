@@ -1,0 +1,57 @@
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<style>
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;position:fixed;background:#000}
+#canvas{position:fixed!important;left:0!important;top:0!important}
+#status{background-color:#0e0614}
+#load-pct{position:absolute;left:0;right:0;bottom:3%;text-align:center;color:#ffd66b;font:bold 16px sans-serif}
+#rotate{display:none;position:fixed;inset:0;z-index:99;background:#0e0614;color:#fff;font-family:sans-serif;text-align:center;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px;box-sizing:border-box}
+#rotate .phone{width:64px;height:112px;border:5px solid #ffd66b;border-radius:14px;animation:turn 2s ease-in-out infinite;margin:20px 0}
+#rotate b{font-size:28px;color:#ffd66b}
+#rotate p{margin:0;font-size:16px;line-height:1.7;color:#d8cfe8}
+#rotate button{margin-top:18px;padding:10px 22px;border-radius:20px;border:1px solid #887;background:transparent;color:#bbb;font-size:14px}
+@keyframes turn{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+</style>
+<script>
+(function(){
+  var vv = window.visualViewport;
+  var touch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+  /* 讓遊戲拿到「真正看得到」的大小 (手機瀏覽器的工具列、LINE 內建瀏覽器轉向後常常回報錯誤) */
+  if (touch && vv) {
+    try {
+      Object.defineProperty(window, 'innerWidth', {configurable: true, get: function(){ return Math.round(vv.width * vv.scale); }});
+      Object.defineProperty(window, 'innerHeight', {configurable: true, get: function(){ return Math.round(vv.height * vv.scale); }});
+    } catch (e) {}
+  }
+  var skipped = false;
+  function update(){
+    window.scrollTo(0, 0);
+    var c = document.getElementById('canvas');
+    if (c && vv) { c.style.setProperty('top', vv.offsetTop + 'px', 'important'); c.style.setProperty('left', vv.offsetLeft + 'px', 'important'); }
+    var w = vv ? vv.width : window.innerWidth, h = vv ? vv.height : window.innerHeight;
+    var show = touch && !skipped && h > w;
+    var r = document.getElementById('rotate');
+    if (r) r.style.display = show ? 'flex' : 'none';
+    window.__rotateWait = show;
+  }
+  function later(){ update(); [120, 350, 800, 1500].forEach(function(ms){ setTimeout(update, ms); }); }
+  document.addEventListener('DOMContentLoaded', function(){
+    var r = document.createElement('div');
+    r.id = 'rotate';
+    r.innerHTML = '<div class="phone"></div><b>請把手機轉成橫式</b><p>橫著玩，畫面和按鈕才完整。<br>轉不過去的話，請先關掉手機的「直向鎖定」。</p><button type="button">我要直著玩</button>';
+    document.body.appendChild(r);
+    r.querySelector('button').addEventListener('click', function(){ skipped = true; update(); });
+    var bar = document.getElementById('status-progress'), box = document.getElementById('status');
+    if (bar && box) {
+      var t = document.createElement('div'); t.id = 'load-pct'; t.textContent = '下載中……'; box.appendChild(t);
+      var timer = setInterval(function(){
+        if (!t.isConnected) { clearInterval(timer); return; }
+        if (bar.max > 0 && bar.value > 0) { var p = Math.min(100, Math.floor(bar.value / bar.max * 100)); t.textContent = p < 100 ? '下載中 ' + p + '%' : '馬上就好……'; }
+      }, 150);
+    }
+    later();
+  });
+  window.addEventListener('resize', later);
+  window.addEventListener('orientationchange', later);
+  if (vv) { vv.addEventListener('resize', later); vv.addEventListener('scroll', update); }
+})();
+</script>

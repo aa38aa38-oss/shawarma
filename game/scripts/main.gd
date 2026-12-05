@@ -9,6 +9,8 @@ const DrawerScript := preload("res://scripts/drawer.gd")
 const ShawarmaScript := preload("res://scripts/shawarma.gd")
 const MobsScript := preload("res://scripts/mobs.gd")
 const EarthScript := preload("res://scripts/earth.gd")
+const UltScript := preload("res://scripts/ultimate.gd")
+const GOLD_NEED := 3
 
 const W := 960.0
 const H := 540.0
@@ -23,6 +25,8 @@ const P_HP_MAX := 20.0
 const SLASH_DMG := 30.0
 const ATTACK_T := 0.2
 const QUAKE_CD := 3.0
+const DPAD := Vector2(88, 366)       # 十字鍵中心塊的左上角
+const DPAD_CELL := 72.0
 
 ## 招式 (操作參考洛克人 X4 傑洛：方向鍵 + 攻擊 = 不同招)
 ## dur 動作時間、hits 判定時間點、dmg 每下傷害倍率、core 每下打沙威核幾點
@@ -41,14 +45,10 @@ const BLADE := {
 	"gold": [Color(0.8, 0.4, 0.0, 0.55), Color(1.0, 0.85, 0.2, 1.0), Color(1, 1, 0.9, 1)],
 }
 
-## 只有一關，分五段。queue 裡 ":s" 小根、":l" 大根；flyers = 幾秒飛來一隻小沙威瑪 (0 = 沒有)
+## 只有一關，分三段。queue 裡 ":s" 小根、":l" 大根；flyers = 幾秒飛來一隻小沙威瑪 (0 = 沒有)
 const SEGMENTS := [
-	{"name": "夜市入口", "diff": 1.0, "dir": 1, "bg": "entrance", "cov": 42.0, "flyers": 7.0,
+	{"name": "夜市入口", "diff": 1.0, "dir": 1, "bg": "entrance", "cov": 42.0, "flyers": 5.5,
 		"queue": ["chicken:s", "chicken", "beef", "beef:l"]},
-	{"name": "餐車大街", "diff": 1.15, "dir": -1, "bg": "trucks", "cov": 58.0, "flyers": 3.2,
-		"queue": ["spicy:s", "beef", "chicken", "spicy:l"]},
-	{"name": "夜市屋頂", "diff": 1.2, "dir": 1, "bg": "roof", "cov": 73.0, "flyers": 4.5,
-		"queue": ["tower", "spicy:s", "tower"]},
 	{"name": "攤王廣場", "diff": 1.35, "dir": -1, "bg": "plaza", "cov": 87.0, "flyers": 4.0,
 		"queue": ["beef", "spicy:l", "boss"]},
 	{"name": "地球沙威瑪", "diff": 1.4, "dir": 1, "bg": "space", "cov": 99.0, "flyers": 4.0, "earth": true,
@@ -207,6 +207,11 @@ var banner_sub := ""
 var banner_t := 0.0
 var sfx_cd := {}
 var mobs                       # 飛行小沙威瑪 + 道具
+var ult                        # 大招：多重影分身
+var p_gold := 0                # 吃到幾個金色沙威瑪
+var music := {}
+var rotate_t := 0.0
+var rotate_wait := false       # 手機還是直的，先暫停
 var earth = null               # 最終戰的地球 (其他段落是 null)
 var cam_y := 0.0               # 鏡頭高度 (往上跳會跟上去)
 var p_lives := P_LIVES
@@ -276,7 +281,8 @@ func _ready() -> void:
 	_setup_touch()
 
 	bgm = AudioStreamPlayer.new()
-	bgm.stream = load("res://assets/bgm.wav")
+	music = {"main": load("res://assets/bgm.wav"), "earth": load("res://assets/music_boss.ogg"), "ending": load("res://assets/music_epic.ogg")}
+	bgm.stream = music["main"]
 	bgm.volume_db = -9.0
 	add_child(bgm)
 	bgm.finished.connect(bgm.play)
@@ -287,8 +293,9 @@ func _ready() -> void:
 		slab_idx.append(Geometry2D.triangulate_polygon(shp))
 	_build_atlas()
 	mobs = MobsScript.new(self)
+	ult = UltScript.new(self)
 	# 開場就把圖全部載好，遊戲中途才不會頓一下
-	for n in ["bg/entrance", "bg/trucks", "bg/roof", "bg/plaza", "bg/space", "props/stall_a", "props/stall_b", "props/truck_a", "props/truck_b",
+	for n in ["bg/entrance", "bg/plaza", "bg/space", "props/stall_a", "props/stall_b", "props/truck_a", "props/truck_b",
 			"props/heater", "mob/flyer", "mob/item_food", "mob/item_big", "mob/earthcore"]:
 		tex_opt(n)
 	for lm in EarthScript.LANDMARKS:      # 地標也先載好，地球段才不會頓
@@ -378,11 +385,18 @@ func _setup_touch() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 10
 	add_child(layer)
+	if DisplayServer.is_touchscreen_available():
+		var mid := Sprite2D.new()
+		mid.texture = load("res://assets/dpad_center.png")
+		mid.centered = false
+		mid.position = DPAD
+		mid.scale = Vector2.ONE * (DPAD_CELL / 128.0)
+		layer.add_child(mid)
 	var defs := [
-		["left", "move_left", Vector2(14, 424)],
-		["right", "move_right", Vector2(124, 424)],
-		["up", "up", Vector2(14, 316)],
-		["down", "down", Vector2(124, 316)],
+		["left", "move_left", Vector2(DPAD.x - DPAD_CELL, DPAD.y)],
+		["right", "move_right", Vector2(DPAD.x + DPAD_CELL, DPAD.y)],
+		["up", "up", Vector2(DPAD.x, DPAD.y - DPAD_CELL)],
+		["down", "down", Vector2(DPAD.x, DPAD.y + DPAD_CELL)],
 		["attack", "attack", Vector2(728, 424)],
 		["jump", "jump", Vector2(838, 424)],
 		["dash", "dash", Vector2(838, 316)],
@@ -392,7 +406,7 @@ func _setup_touch() -> void:
 		b.texture_normal = load("res://assets/btn_%s.png" % d[0])
 		b.action = d[1]
 		b.position = d[2]
-		b.scale = Vector2(0.8, 0.8)
+		b.scale = Vector2.ONE * (DPAD_CELL / 128.0 if String(d[1]) in ["move_left", "move_right", "up", "down"] else 0.8)
 		b.passby_press = true
 		b.visibility_mode = TouchScreenButton.VISIBILITY_TOUCHSCREEN_ONLY
 		layer.add_child(b)
@@ -409,6 +423,8 @@ func _input(event: InputEvent) -> void:
 # 流程
 # ==================================================================
 func _to_title() -> void:
+	bgm.stop()
+	ult.clear()
 	state = "title"
 	state_t = 0.0
 	flung.clear()
@@ -435,10 +451,9 @@ func _start_game() -> void:
 	p_lives = P_LIVES
 	total_time = 0.0
 	score = 0
+	p_gold = 0
 	best_combo = 0
 	carved = 0.0
-	if not bgm.playing:
-		bgm.play()
 	_start_stage(0)
 
 
@@ -457,10 +472,12 @@ func _start_stage(s: int) -> void:
 	vfx.clear()
 	pillars.clear()
 	mobs.clear()
+	ult.clear()
 	p_move = ""
 	p_attack_t = 0.0
 	quake_cd = 0.0
 	coverage = float(seg["cov"])
+	_music("earth" if seg.get("earth", false) else "main")
 	cam_y = 0.0
 	phi = 0.0
 	p_face = int(seg["dir"])
@@ -516,6 +533,16 @@ func _banner(a: String, b: String = "", d: float = 2.0) -> void:
 	banner_t = d
 
 
+## 換背景音樂；同一首正在播就不重來
+func _music(n: String) -> void:
+	if bgm.playing and bgm.stream == music[n]:
+		return
+	bgm.stop()
+	bgm.stream = music[n]
+	bgm.volume_db = -9.0 if n == "main" else -6.0
+	bgm.play()
+
+
 func _play(n: String, vol := 0.0, pitch := 1.0, cd := 0.0) -> void:
 	if cd > 0.0:
 		if float(sfx_cd.get(n, 0.0)) > t:
@@ -533,6 +560,14 @@ func _play(n: String, vol := 0.0, pitch := 1.0, cd := 0.0) -> void:
 # 主迴圈
 # ==================================================================
 func _process(delta: float) -> void:
+	if OS.has_feature("web"):
+		rotate_t -= delta
+		if rotate_t <= 0.0:
+			rotate_t = 0.25
+			rotate_wait = JavaScriptBridge.eval("window.__rotateWait === true", true) == true
+		if rotate_wait:
+			tap = false
+			return
 	var dt := minf(delta, 1.0 / 20.0)
 	t += dt
 	banner_t -= dt
@@ -697,6 +732,9 @@ func _update_play(dt: float) -> void:
 	mobs.update(dt, float(SEGMENTS[stage]["flyers"]), shaw_state == "fight")
 	if state != "play":
 		return
+	ult.update(dt)
+	if state != "play":
+		return
 	if earth:
 		_update_earth(dt)
 	else:
@@ -781,7 +819,7 @@ func _update_shawarma(dt: float) -> void:
 				if shaw.is_boss:
 					wave_t -= dt
 					if wave_t <= 0.0:
-						wave_t = 2.4 - stage * 0.2
+						wave_t = 1.9
 						waves.append({"x": CX - shaw.r_core, "dir": -1.0})
 						waves.append({"x": CX + shaw.r_core, "dir": 1.0})
 						_play("splat", -4.0, 0.6)
@@ -874,6 +912,8 @@ func _start_rage() -> void:
 
 ## 甩出 n 片肉，用拋物線飛向主角附近 (第一片瞄準本人)
 func _fling(n: int) -> void:
+	if ult.active:
+		return
 	var aim := p_pos + Vector2(0, -45)
 	for k in n:
 		var to := aim
@@ -941,7 +981,23 @@ func _cut_flung(rect: Rect2) -> void:
 		_play("slice", -2.0, 1.35, 0.05)
 
 
+## 吃到金色沙威瑪：集滿 3 個就發大招
+func _eat_gold(p: Vector2) -> void:
+	p_gold += 1
+	score += 1000
+	_play("core", -2.0, 2.0)
+	for k in 16:
+		_particle("spark", p, Vector2.from_angle(TAU * k / 16.0) * 260.0, Color(1.0, 0.88, 0.25), 3.5, 0.45)
+	if p_gold >= GOLD_NEED:
+		p_gold = 0
+		banner_t = 0.0
+		ult.start()
+	else:
+		_popup("黃金沙威瑪 %d / %d" % [p_gold, GOLD_NEED], p + Vector2(0, -50), Color(1.0, 0.9, 0.3), 26, 1.2)
+
+
 func _earth_destroyed() -> void:
+	ult.clear()
 	flung.clear()
 	state = "boom"
 	state_t = 0.0
@@ -980,6 +1036,7 @@ func _update_boom(dt: float) -> void:
 	if state_t > 3.6:
 		slabs.clear()
 		particles.clear()
+		_music("ending")
 		story_mode = "end"
 		state = "story"
 		earth = null
@@ -1063,6 +1120,7 @@ func _shawarma_destroyed() -> void:
 
 
 func _stage_clear() -> void:
+	ult.clear()
 	flung.clear()
 	state = "clear"
 	state_t = 0.0
@@ -2248,6 +2306,7 @@ func _draw_fx_back(ci: CanvasItem) -> void:
 
 func _draw_fx_front(ci: CanvasItem) -> void:
 	mobs.draw(ci)
+	ult.draw(ci)
 	for d in slabs:
 		_b_slab(d, clampf(float(d["life"]) * 3.0, 0.0, 1.0))
 	# 甩過來打人的肉片：紅熱外圈 + 落點警示，要跟一般碎肉分得出來
@@ -2538,6 +2597,14 @@ func _draw_hud(ci: CanvasItem) -> void:
 		if banner_sub != "":
 			_text(ci, banner_sub, CX, 270, 22, Color(1, 1, 1, a), 6, Color(0, 0, 0, 0.9 * a))
 
+	# 黃金沙威瑪收集進度
+	_text(ci, "影分身", 78, 134, 13, Color(1.0, 0.9, 0.5), 4)
+	for k in GOLD_NEED:
+		var gp := Vector2(116 + k * 20, 129)
+		_dot(ci, gp, 9.0, Color(0, 0, 0, 0.75))
+		_dot(ci, gp, 6.5, Color(1.0, 0.82, 0.2) if k < p_gold or ult.active else Color(0.28, 0.25, 0.3))
+	ult.draw_hud(ci)
+
 	if state == "gameover":
 		ci.draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, clampf(state_t, 0, 0.6)))
 		_text(ci, "GAME OVER", CX, 220, 56, Color(1, 0.3, 0.2), 10)
@@ -2578,7 +2645,8 @@ func _draw_face(ci: CanvasItem, tx: Texture2D, x0: float, x1: float, h0: float, 
 		var cb := lerpf(shade0, shade1, b)
 		var pts := PackedVector2Array([Vector2(xa, H * 0.5 - ha), Vector2(xb, H * 0.5 - hb), Vector2(xb, H * 0.5 + hb), Vector2(xa, H * 0.5 + ha)])
 		if tx:
-			ci.draw_primitive(pts, PackedColorArray([Color(ca, ca, ca), Color(cb, cb, cb), Color(cb, cb, cb), Color(ca, ca, ca)]),
+			# 網頁版用 draw_primitive 貼這張圖會變全黑，改用 draw_polygon
+			ci.draw_polygon(pts, PackedColorArray([Color(ca, ca, ca), Color(cb, cb, cb), Color(cb, cb, cb), Color(ca, ca, ca)]),
 				PackedVector2Array([Vector2(a * ts, 0), Vector2(b * ts, 0), Vector2(b * ts, 1), Vector2(a * ts, 1)]), tx)
 		else:
 			var base := Color(0.25, 0.13, 0.22)

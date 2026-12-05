@@ -69,6 +69,16 @@ godot --headless --path game --fixed-fps 60 --disable-vsync --quit-after 90000 -
 - 開場穿插三張網路流傳的圖 (`art_src/meme/`，有他人浮水印與出處；使用者 2026-12-05 決定直接用原圖，勿裁掉浮水印)。
 - 電腦自己玩合計約 158 秒；本機網頁版內建瀏覽器約 59 FPS；原生第 4 段平均 158 FPS。手機幀率未實測。
 
+## 三段版與大招 (2026-12-05)
+
+- **目前只有三段**：夜市入口 → 攤王廣場 (甩肉 BOSS) → 地球 (使用者要求從 5 段改 3 段；餐車大街、夜市屋頂移除，下面舊紀錄裡的五段已過時)。
+- 黃金沙威瑪 (`mobs.gd` 的 `gold`) 在天上亂飛，碰到或砍到算吃到；集 3 個自動發「多重影分身之術」(`ultimate.gd`，本尊 + 11 分身，5 秒，無敵)。
+- 音樂：一般 `bgm.wav`、地球段 `music_boss.ogg`、結局 `music_epic.ogg`；後兩首由 `python tools/make_music.py` 合成 (原創)。使用者尚未回饋是否喜歡。
+- 手機：`tools/web_head.html` (直式提示、依可視範圍調整畫面、下載百分比)，改完跑 `python tools/set_web_head.py` 再匯出。iPhone 橫式裁切的修正只在模擬尺寸驗證過，待使用者實機確認。
+- 十字鍵圖由 `python tools/make_dpad.py` 產生 (舊的 make_assets.py 會蓋掉，勿跑)。
+- 網頁版 `draw_primitive` 貼大張背景圖會全黑，轉場用 `draw_polygon`。
+- 電腦自己玩合計約 76 秒 (不含劇情與轉場)。
+
 ## 大改版企劃（2026-12-05 使用者同意）
 
 - **動作一定要順暢**，不可再卡頓；每次改完量實戰幀率。

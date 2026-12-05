@@ -8,6 +8,8 @@ var m                      # main.gd
 var flyers: Array = []
 var items: Array = []
 var spawn_t := 2.0
+var gold: Dictionary = {}
+var gold_t := 4.0
 
 
 func _init(main) -> void:
@@ -18,10 +20,14 @@ func clear() -> void:
 	flyers.clear()
 	items.clear()
 	spawn_t = 2.0
+	gold = {}
+	gold_t = 4.0
 
 
 ## 走到邊緣繞著轉時，畫面上的東西一起往後移
 func shift(dx: float) -> void:
+	if not gold.is_empty():
+		gold["p"] = Vector2(gold["p"]) + Vector2(dx * 0.5, 0)
 	for f in flyers:
 		f["p"] = Vector2(f["p"]) + Vector2(dx, 0)
 		f["home"] = Vector2(f["home"]) + Vector2(dx * 0.4, 0)
@@ -50,6 +56,7 @@ func update(dt: float, every: float, can_spawn: bool) -> void:
 			if flyers.size() < 4:
 				spawn_flyer(randf() < 0.14)
 	var target: Vector2 = m.p_pos + Vector2(0, -55)
+	_update_gold(dt, can_spawn, target)
 	for f in flyers:
 		f["t"] = float(f["t"]) + dt
 		f["flash"] = float(f["flash"]) - dt
@@ -117,6 +124,72 @@ func update(dt: float, every: float, can_spawn: bool) -> void:
 	items = items.filter(func(it): return float(it["life"]) > 0.0)
 
 
+func _update_gold(dt: float, can_spawn: bool, target: Vector2) -> void:
+	if gold.is_empty():
+		if can_spawn and not m.ult.active:
+			gold_t -= dt
+			if gold_t <= 0.0:
+				var side := -1.0 if randf() < 0.5 else 1.0
+				var from := Vector2(m.CX + side * 520.0, m.cam_y + randf_range(130, 300))
+				gold = {"p": from, "v": Vector2(-side * 220.0, 0), "to": from, "t": 0.0, "turn": 0.0}
+				m._play("core", -8.0, 2.4)
+		return
+	var p: Vector2 = gold["p"]
+	var v: Vector2 = gold["v"]
+	gold["t"] = float(gold["t"]) + dt
+	gold["turn"] = float(gold["turn"]) - dt
+	var leaving := float(gold["t"]) > 11.0
+	if float(gold["turn"]) <= 0.0:
+		# 亂飛：每隔一小段時間換一個目標
+		gold["turn"] = randf_range(0.45, 0.9)
+		var x := randf_range(110.0, 850.0)
+		var low: float = minf(m.floor_at(x) - 60.0, m.cam_y + 400.0)
+		gold["to"] = Vector2(x, randf_range(minf(m.cam_y + 130.0, low - 40.0), low))
+		if leaving:
+			gold["to"] = Vector2(-200.0 if p.x < m.CX else 1160.0, m.cam_y + 80.0)
+	v = (v + (Vector2(gold["to"]) - p) * 4.2 * dt) * (1.0 - 1.5 * dt)
+	v = v.limit_length(330.0)
+	p += v * dt
+	gold["p"] = p
+	gold["v"] = v
+	if randf() < dt * 14.0:
+		m._particle("spark", p + Vector2(randf_range(-20, 20), randf_range(-20, 20)), Vector2(0, randf_range(10, 60)), Color(1.0, 0.85, 0.3), 2.5, 0.4)
+	if p.distance_to(target) < 58.0:
+		_catch_gold()
+	elif leaving and (p.x < -90.0 or p.x > 1050.0 or float(gold["t"]) > 16.0):
+		gold = {}
+		gold_t = 4.0
+
+
+func _catch_gold() -> void:
+	var p: Vector2 = gold["p"]
+	gold = {}
+	gold_t = 5.0
+	m._eat_gold(p)
+
+
+func _draw_gold(ci: CanvasItem) -> void:
+	if gold.is_empty():
+		return
+	var t: float = m.t
+	var p: Vector2 = gold["p"]
+	var pulse := 1.0 + 0.12 * sin(t * 9.0)
+	m._ellipse(ci, p, 50.0 * pulse, 50.0 * pulse, Color(1.0, 0.82, 0.15, 0.22))
+	m._ellipse(ci, p, 34.0 * pulse, 34.0 * pulse, Color(1.0, 0.95, 0.5, 0.3))
+	for k in 8:
+		var d := Vector2.from_angle(t * 2.2 + TAU * k / 8.0)
+		ci.draw_line(p + d * 38.0, p + d * (54.0 + 8.0 * sin(t * 11.0 + k)), Color(1.0, 0.92, 0.4, 0.85), 3.0)
+	var tex: Texture2D = m.tex_opt("mob/flyer")
+	if tex:
+		var w := 80.0
+		var h := w * tex.get_height() / tex.get_width()
+		var face := 1.0 if Vector2(gold["v"]).x >= 0.0 else -1.0
+		ci.draw_set_transform(p, sin(t * 6.0) * 0.15, Vector2(face, 1.0 + 0.12 * sin(t * 24.0)))
+		ci.draw_texture_rect(tex, Rect2(-w * 0.5, -h * 0.5, w, h), false, Color(1.9, 1.65, 0.55))
+		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	m._text(ci, "吃我！", p.x, p.y - 48.0, 17, Color(1.0, 0.95, 0.45), 5)
+
+
 func _eat(kind: String, p: Vector2) -> void:
 	if kind == "big":
 		m.p_lives = mini(m.p_lives + 1, m.LIVES_MAX)
@@ -136,6 +209,9 @@ func _eat(kind: String, p: Vector2) -> void:
 ## 刀光打到飛行沙威瑪。回傳打到幾隻
 func hit(rect: Rect2, big: bool) -> int:
 	var n := 0
+	# 刀砍到黃金沙威瑪也算吃到
+	if not gold.is_empty() and not m.ult.active and rect.grow(30.0).has_point(gold["p"]):
+		_catch_gold()
 	for f in flyers:
 		if float(f["flash"]) > 0.0:
 			continue
@@ -189,6 +265,7 @@ func draw(ci: CanvasItem) -> void:
 		else:
 			m._ellipse(ci, p + Vector2(0, bob), s * 0.35, s * 0.45, Color(0.95, 0.75, 0.4))
 			ci.draw_line(p + Vector2(-s * 0.25, bob - s * 0.3), p + Vector2(s * 0.25, bob - s * 0.3), Color(0.4, 0.8, 0.3), 6.0)
+	_draw_gold(ci)
 	var tex: Texture2D = m.tex_opt("mob/flyer")
 	for f in flyers:
 		var p: Vector2 = f["p"]
